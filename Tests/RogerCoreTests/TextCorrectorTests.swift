@@ -151,12 +151,45 @@ struct PhraseDictionaryTests {
     }
 
     @Test func kontextlisteBleibtKurzUndStelltMehrteiligeVoran() {
-        let dictionary = PhraseDictionary(entries: DictionarySeed.entries)
+        let terms = DictionarySeed.entries.filter { $0.kind == .term }
+        let dictionary = PhraseDictionary(entries: terms)
         let phrases = dictionary.biasPhrases(limit: 10)
         #expect(phrases.count == 10)
         // Multi-word means more than one word in `Phrase` terms — hyphens split
         // there too, so `Merge-Konflikt` counts as two.
         #expect(phrases.allSatisfy { (Phrase($0)?.words.count ?? 0) > 1 })
+    }
+
+    @Test func verhörteBegriffeStehenVorMehrteiligen() {
+        var entries = (1...5).compactMap { DictionaryEntry(written: "Multi Wort \($0)") }
+        entries.append(DictionaryEntry(written: "Greptile")!)
+        entries.append(DictionaryEntry(written: "Greptile", heard: "Grabteil")!)
+        entries.append(DictionaryEntry(written: "Vercel")!)
+        let phrases = PhraseDictionary(entries: entries).biasPhrases(limit: 3)
+        #expect(phrases.first == "Greptile")
+        #expect(phrases.count == 3)
+        #expect(!phrases.contains("Vercel"))
+    }
+
+    @Test func zuletztKorrigierterBegriffStehtGanzVorn() {
+        let older = Date(timeIntervalSince1970: 1_000)
+        let newer = Date(timeIntervalSince1970: 2_000)
+        let entries = [
+            DictionaryEntry(written: Phrase("Claude Code")!, heard: Phrase("cloud code"), createdAt: older)!,
+            DictionaryEntry(written: Phrase("Greptile")!, heard: Phrase("Grabteil"), createdAt: newer)!,
+        ]
+        let phrases = PhraseDictionary(entries: entries).biasPhrases(limit: 1)
+        #expect(phrases == ["Greptile"])
+    }
+
+    @Test func abgeschalteteKorrekturZiehtNichtNachVorn() {
+        let entries = [
+            DictionaryEntry(written: "Multi Wort")!,
+            DictionaryEntry(written: "Greptile")!,
+            DictionaryEntry(written: "Greptile", heard: "Grabteil", isEnabled: false)!,
+        ]
+        let phrases = PhraseDictionary(entries: entries).biasPhrases(limit: 1)
+        #expect(phrases == ["Multi Wort"])
     }
 
     @Test func dasBeispielwörterbuchIstInSichSauber() {

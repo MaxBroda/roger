@@ -66,11 +66,25 @@ public struct PhraseDictionary: Sendable, Equatable {
     }
 
     /// The context for recognition. Kept short, because a long context makes these
-    /// models invent words on unclear audio. Multi-word phrases go first — they
-    /// are harder to hit and gain the most.
+    /// models invent words on unclear audio. Words with a recorded mishearing go
+    /// first — they are proven misses, and the correction pass only catches the
+    /// forms someone already wrote down. Among them the most recently corrected
+    /// lead: that is the word currently being fought. Then multi-word phrases,
+    /// which are harder to hit and gain the most.
     public func biasPhrases(limit: Int = 60) -> [String] {
         let enabled = entries.filter(\.isEnabled)
+        let lastMisheard = Dictionary(
+            enabled.filter { $0.kind == .correction }.map { ($0.written.comparisonKey, $0.createdAt) },
+            uniquingKeysWith: max
+        )
         let sorted = enabled.sorted { lhs, rhs in
+            let lhsMisheard = lastMisheard[lhs.written.comparisonKey]
+            let rhsMisheard = lastMisheard[rhs.written.comparisonKey]
+            if lhsMisheard != rhsMisheard {
+                guard let lhsMisheard else { return false }
+                guard let rhsMisheard else { return true }
+                return lhsMisheard > rhsMisheard
+            }
             let lhsWords = lhs.written.words.count
             let rhsWords = rhs.written.words.count
             if lhsWords != rhsWords { return lhsWords > rhsWords }
