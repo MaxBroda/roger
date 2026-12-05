@@ -1,22 +1,20 @@
 import RogerCore
 import SwiftUI
 
-/// The front panel: control head on top, band switch between log and dictionary
-/// below.
+/// The front panel: band switch between log, dictionary and settings on top,
+/// control head below it on the two content tabs.
 struct MainWindowView: View {
     let app: RogerApp
-
-    enum Section: Hashable { case log, dictionary }
-
-    @State private var section: Section = .log
-    @State private var query = ""
+    @Bindable var navigation: MainWindowNavigation
 
     var body: some View {
         VStack(spacing: 0) {
             titleBar
             VStack(spacing: Design.Space.xl) {
-                ControlHeadView(app: app)
-                selector
+                tabRow
+                if navigation.tab != .settings {
+                    ControlHeadView(app: app)
+                }
                 content
             }
             .padding(Design.Space.xl)
@@ -42,29 +40,40 @@ struct MainWindowView: View {
         .overlay(alignment: .bottom) { FieldDivider() }
     }
 
-    private var selector: some View {
-        HStack(spacing: Design.Space.lg) {
+    /// The search field is faded out on the settings tab instead of removed, so
+    /// the row keeps its height and the content below does not shift.
+    private var tabRow: some View {
+        let isSearchable = navigation.tab != .settings
+        return HStack(spacing: Design.Space.lg) {
             SegmentedSelector(
-                options: [(.log, "Verlauf"), (.dictionary, "Wörterbuch")],
-                selection: $section
+                options: [(.log, "Verlauf"), (.dictionary, "Wörterbuch"), (.settings, "Einstellungen")],
+                selection: $navigation.tab
             )
-            .frame(width: 260)
+            .frame(width: 390)
+
+            Spacer(minLength: 0)
 
             FieldTextField(
-                placeholder: section == .log ? "Verlauf durchsuchen" : "Wörterbuch durchsuchen",
-                text: $query,
+                placeholder: navigation.tab == .dictionary ? "Wörterbuch durchsuchen" : "Verlauf durchsuchen",
+                text: $navigation.query,
                 symbol: "magnifyingglass"
             )
+            .frame(width: 260)
+            .opacity(isSearchable ? 1 : 0)
+            .disabled(!isSearchable)
+            .accessibilityHidden(!isSearchable)
         }
     }
 
     @ViewBuilder
     private var content: some View {
-        switch section {
+        switch navigation.tab {
         case .log:
-            TranscriptLogView(app: app, query: query)
+            TranscriptLogView(app: app, query: navigation.query)
         case .dictionary:
-            DictionaryPanelView(store: app.dictionary, query: query)
+            DictionaryPanelView(store: app.dictionary, query: navigation.query)
+        case .settings:
+            SettingsView(app: app)
         }
     }
 }

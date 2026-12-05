@@ -2,8 +2,8 @@ import AppKit
 import RogerCore
 import SwiftUI
 
-/// Settings: the key and the language model. Everything else lives in the main
-/// window or in the dictionary file.
+/// The settings tab of the main window: the key, the language model and how
+/// Roger runs. History and dictionary have their own tabs.
 struct SettingsView: View {
     let app: RogerApp
 
@@ -26,10 +26,7 @@ struct SettingsView: View {
                 typingSpeedPanel
                 filesPanel
             }
-            .padding(Design.Space.xl)
         }
-        .frame(width: 560, height: 640)
-        .background(Design.Palette.background)
     }
 
     private var hotkeyPanel: some View {
