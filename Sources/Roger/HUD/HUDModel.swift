@@ -13,9 +13,12 @@ final class HUDModel {
     private(set) var state: DictationState = .idle
     private(set) var bands: [Float] = Array(repeating: 0, count: HUDModel.barCount)
     private(set) var isExpanded = false
+    /// A toggle recording: shows the × that discards it.
+    private(set) var isCancellable = false
 
-    func update(_ newState: DictationState) {
+    func update(_ newState: DictationState, isCancellable: Bool) {
         state = newState
+        self.isCancellable = isCancellable && newState == .recording
         if newState != .recording {
             bands = Array(repeating: 0, count: Self.barCount)
         }

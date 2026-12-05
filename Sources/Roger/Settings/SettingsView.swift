@@ -19,6 +19,7 @@ struct SettingsView: View {
         ScrollView {
             VStack(spacing: Design.Space.xl) {
                 hotkeyPanel
+                togglePanel
                 llmCleanupPanel
                 languagePanel
                 microphonePanel
@@ -33,9 +34,10 @@ struct SettingsView: View {
         RecessedPanel("Push-to-Talk") {
             VStack(alignment: .leading, spacing: Design.Space.lg) {
                 HotkeyRecorder(
-                    keyCode: app.hotkey.keyCode,
-                    excludedKeyCode: app.llmCleanupEnabled ? app.llmHotkey.keyCode : nil
-                ) { code in
+                    label: KeyNames.name(of: app.hotkey.keyCode),
+                    excludedKeyCode: app.llmCleanupEnabled ? app.llmHotkey.keyCode : nil,
+                    onArmedChange: app.setRecorderArmed
+                ) { code, _ in
                     app.rebindHotkey(
                         to: HotkeyBinding(
                             keyCode: code,
@@ -103,6 +105,29 @@ struct SettingsView: View {
           """
     }
 
+    private var togglePanel: some View {
+        RecessedPanel("Aufnahme umschalten") {
+            VStack(alignment: .leading, spacing: Design.Space.lg) {
+                HotkeyRecorder(
+                    label: KeyNames.name(of: app.toggleShortcut),
+                    requiresModifier: true,
+                    onArmedChange: app.setRecorderArmed
+                ) { code, modifiers in
+                    guard let shortcut = try? ToggleShortcut(keyCode: code, modifiers: modifiers) else { return }
+                    app.rebindToggleShortcut(to: shortcut)
+                }
+                Text("""
+                    Einmal drücken startet die Aufnahme, nochmal drücken fügt den Text ein. \
+                    Esc oder × in der Blase bricht ab, ohne etwas einzufügen. Die Aufnahme \
+                    läuft ohne Zeitlimit.
+                    """)
+                    .textStyle(Design.Typography.timestamp)
+                    .foregroundStyle(Design.Palette.textDim)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
     private var llmCleanupPanel: some View {
         RecessedPanel("Sprachmodell-Bereinigung (Beta)") {
             VStack(alignment: .leading, spacing: Design.Space.lg) {
@@ -120,9 +145,10 @@ struct SettingsView: View {
 
                 if app.llmCleanupEnabled {
                     HotkeyRecorder(
-                        keyCode: app.llmHotkey.keyCode,
-                        excludedKeyCode: app.hotkey.keyCode
-                    ) { code in
+                        label: KeyNames.name(of: app.llmHotkey.keyCode),
+                        excludedKeyCode: app.hotkey.keyCode,
+                        onArmedChange: app.setRecorderArmed
+                    ) { code, _ in
                         app.rebindLLMHotkey(
                             to: HotkeyBinding(
                                 keyCode: code,

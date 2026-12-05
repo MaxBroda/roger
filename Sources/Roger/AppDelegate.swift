@@ -27,7 +27,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Menu bar and HUD are AppKit and don't observe — they get called. The
         // SwiftUI windows read `RogerApp` directly.
-        app.onStateChange = { [weak self] state in self?.hud?.render(state) }
+        hud.onCancel = { [weak self] in self?.app.cancelDictation() }
+        app.onStateChange = { [weak self] state in
+            guard let self else { return }
+            self.hud?.render(state, isCancellable: self.app.isCancellable)
+        }
         app.onSpectrum = { [weak self] bands in self?.hud?.render(bands: bands) }
         app.onStatusChange = { [weak self] in self?.statusItem?.refresh() }
         app.onMenuBarModeChange = { [weak self] in self?.refreshActivationPolicy() }

@@ -66,6 +66,10 @@ events.
 **Hold Esc**, speak, release. The text appears at the cursor. On the first
 dictation macOS downloads the speech model once; the menu bar shows progress.
 
+For longer dictations, **press Control+Esc** to start recording and press it
+again to insert the text. No key needs to stay down, and there is no time
+limit. **Esc** or the **×** in the bubble cancels without inserting anything.
+
 The main window has three tabs: **Verlauf** (transcript log), **Wörterbuch**
 (dictionary) and **Einstellungen**. The first two show the level meter and a
 search field. ⌘, opens the window on the settings tab:
@@ -74,6 +78,7 @@ search field. ⌘, opens the window on the settings tab:
 |---|---|
 | **Push-to-talk** | Records the key to hold. Letters and digits are not allowed — modifier keys like right Option cost no latency |
 | **Hold threshold** | How long the key must be held before recording starts (default 220 ms). Shorter presses are passed through to the system |
+| **Toggle recording** | The shortcut that starts and ends a recording (default Control+Esc). Needs at least one of Control, Option, Shift, Command. The push-to-talk key only reacts when pressed without a modifier |
 | **Language** | Dictation language, plus which speech models are installed |
 | **Operation** | Menu bar only mode, see below |
 | **Files** | Paths to dictionary and history, and clearing the history |
@@ -113,10 +118,12 @@ window is closed.
 ```
 Sources/
   RogerCore/                    platform-independent core, no UI
-    Domain/                     DictationState, AudioChunk, Transcript, HotkeyBinding
+    Domain/                     DictationState, AudioChunk, Transcript, HotkeyBinding,
+                                ToggleShortcut, hold and toggle key state machines
     Ports/                      protocols: AudioCapturing, Transcribing, HotkeyMonitoring,
                                 TextFormatting, TextInjecting, ContextBiasing
     Adapters/                   MicrophoneCapture, SpeechAnalyzerTranscriber, HoldKeyMonitor,
+                                ToggleKeyMonitor,
                                 PasteboardInjector, DictionaryCorrector
     Dictionary/                 phrase model, rewrite rules, risk checks, JSON store
     History/                    dictation records and their store

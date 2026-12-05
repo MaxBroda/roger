@@ -28,6 +28,10 @@ public final class RogerApp {
     /// beta is on, so Settings has a binding to show once it's switched on.
     private(set) var llmHotkey: HotkeyBinding
     private(set) var llmCleanupEnabled: Bool
+    private(set) var toggleShortcut: ToggleShortcut
+    /// Whether the running dictation may be discarded — only a toggle
+    /// recording. Read by the HUD to show its × button.
+    private(set) var isCancellable = false
     /// No Dock icon, no app switcher entry, no window on launch.
     private(set) var isMenuBarOnly: Bool
     /// Which input device the microphone capture will pin at the next start.
@@ -71,6 +75,7 @@ public final class RogerApp {
 
     private let hotkeyPreference = HotkeyPreference()
     private let llmHotkeyPreference = LLMHotkeyPreference()
+    private let toggleHotkeyPreference = ToggleHotkeyPreference()
     private let llmCleanupPreference = LLMCleanupPreference()
     private let menuBarModePreference = MenuBarModePreference()
     private let loginItemPreference = LoginItemPreference()
@@ -80,6 +85,10 @@ public final class RogerApp {
     private var transcriber: SpeechAnalyzerTranscriber?
     private var monitor: HoldKeyMonitor?
     private var llmMonitor: HoldKeyMonitor?
+    private var toggleMonitor: ToggleKeyMonitor?
+    /// A hotkey recorder in settings is a local monitor; the toggle tap would
+    /// swallow Control+Esc before it ever got there.
+    private var armedRecorders = 0
     private var session: DictationSession?
     private var runTask: Task<Void, Never>?
     private var retryTask: Task<Void, Never>?
@@ -98,6 +107,7 @@ public final class RogerApp {
         self.hotkey = hotkeyPreference.binding
         self.llmHotkey = llmHotkeyPreference.binding
         self.llmCleanupEnabled = llmCleanupPreference.isEnabled
+        self.toggleShortcut = toggleHotkeyPreference.shortcut
         self.isMenuBarOnly = menuBarModePreference.isMenuBarOnly
         self.inputDeviceSelection = inputDevicePreference.selection
         self.pausesMusicWhileDictating = musicPausePreference.pausesMusic
@@ -216,6 +226,10 @@ public final class RogerApp {
         let llmMonitor = llmCleanupEnabled ? HoldKeyMonitor(binding: llmHotkey) : nil
         self.llmMonitor = llmMonitor
 
+        let toggleMonitor = ToggleKeyMonitor(shortcut: toggleShortcut)
+        toggleMonitor.setSuspended(armedRecorders > 0)
+        self.toggleMonitor = toggleMonitor
+
         let media = MediaRemotePlayback(preference: musicPausePreference)
 
         let dictionaryFormatter = DictionaryCorrector(store: dictionary)
@@ -226,6 +240,7 @@ public final class RogerApp {
         let session = DictationSession(
             hotkey: monitor,
             llmHotkey: llmMonitor,
+            toggleHotkey: toggleMonitor,
             audio: MicrophoneCapture(preference: inputDevicePreference),
             transcriber: transcriber,
             formatter: dictionaryFormatter,
@@ -234,7 +249,10 @@ public final class RogerApp {
             media: media,
             spectrumBandCount: Design.Spectrum.bandCount
         )
-        session.onStateChange = { [weak self] state in self?.apply(state) }
+        session.onStateChange = { [weak self, unowned session] state in
+            self?.isCancellable = session.isCancellable
+            self?.apply(state)
+        }
         session.onSpectrum = { [weak self] bands in self?.apply(bands: bands) }
         session.onCompleted = { [weak self] outcome in
             self?.history.append(outcome)
@@ -288,6 +306,8 @@ public final class RogerApp {
         session = nil
         monitor = nil
         llmMonitor = nil
+        toggleMonitor = nil
+        isCancellable = false
         transcriber = nil
     }
 
@@ -377,6 +397,26 @@ public final class RogerApp {
         hotkey = binding
         monitor?.rebind(to: binding)
         onStatusChange?()
+    }
+
+    /// A toggle recording running on the old shortcut is discarded: Roger's own
+    /// window is in front, so there is nowhere to inject it.
+    func rebindToggleShortcut(to shortcut: ToggleShortcut) {
+        guard shortcut != toggleShortcut else { return }
+        toggleHotkeyPreference.store(shortcut)
+        toggleShortcut = shortcut
+        session?.cancelDictation()
+        toggleMonitor?.rebind(to: shortcut)
+        onStatusChange?()
+    }
+
+    func setRecorderArmed(_ armed: Bool) {
+        armedRecorders = max(0, armedRecorders + (armed ? 1 : -1))
+        toggleMonitor?.setSuspended(armedRecorders > 0)
+    }
+
+    func cancelDictation() {
+        session?.cancelDictation()
     }
 
     func rebindLLMHotkey(to binding: HotkeyBinding) {

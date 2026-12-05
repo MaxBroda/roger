@@ -176,4 +176,90 @@ struct HoldKeyStateMachineTests {
         // The timer fired late, after the key was already released.
         #expect(machine.holdThresholdElapsed() == nil)
     }
+
+    // MARK: - Modifiers
+
+    @Test func lässtEscMitModifierOhneTimerDurch() {
+        var machine = HoldKeyStateMachine(binding: esc)
+        let down = machine.handle(
+            .keyDown(keyCode: esc.keyCode, modifiers: .control, isAutorepeat: false, isSynthetic: false)
+        )
+        #expect(down == .pass)
+        #expect(machine.isKeyDown == false)
+        #expect(machine.holdThresholdElapsed() == nil)
+    }
+
+    @Test func lässtEinKeyUpOhneEigenenDruckOhneReplayDurch() {
+        var machine = HoldKeyStateMachine(binding: esc)
+        _ = machine.handle(
+            .keyDown(keyCode: esc.keyCode, modifiers: .control, isAutorepeat: false, isSynthetic: false)
+        )
+        // Control released first: the Esc release arrives without a modifier.
+        let up = machine.handle(.keyUp(keyCode: esc.keyCode, isSynthetic: false))
+        #expect(up == .pass)
+    }
+
+    @Test func beendetDasDiktatNichtWennMittendrinShiftGedrücktWird() {
+        var machine = machineHoldingEsc()
+
+        let repeated = machine.handle(
+            .keyDown(keyCode: esc.keyCode, modifiers: .shift, isAutorepeat: true, isSynthetic: false)
+        )
+        #expect(repeated.passesThrough == false)
+        #expect(repeated.effects.isEmpty)
+        #expect(machine.isDictating)
+
+        let up = machine.handle(.keyUp(keyCode: esc.keyCode, isSynthetic: false))
+        #expect(up.effects == [.cancelHoldTimer, .emit(.pressEnded)])
+    }
+
+    @Test func bindungMitModifierVerlangtGenauDiesenModifier() {
+        let shiftEsc = HotkeyBinding(
+            keyCode: 53, holdThreshold: .milliseconds(220), replaysShortPress: true, modifiers: .shift
+        )
+        var machine = HoldKeyStateMachine(binding: shiftEsc)
+        #expect(machine.handle(
+            .keyDown(keyCode: 53, isAutorepeat: false, isSynthetic: false)
+        ) == .pass)
+        #expect(machine.handle(
+            .keyDown(keyCode: 53, modifiers: [.shift, .control], isAutorepeat: false, isSynthetic: false)
+        ) == .pass)
+        let down = machine.handle(
+            .keyDown(keyCode: 53, modifiers: .shift, isAutorepeat: false, isSynthetic: false)
+        )
+        #expect(down.effects == [.startHoldTimer])
+    }
+
+    // MARK: - Suspended
+
+    @Test func lässtImPausiertenZustandAllesDurch() {
+        var machine = HoldKeyStateMachine(binding: esc)
+        #expect(machine.setSuspended(true) == [.cancelHoldTimer])
+
+        #expect(machine.handle(
+            .keyDown(keyCode: esc.keyCode, isAutorepeat: false, isSynthetic: false)
+        ) == .pass)
+        #expect(machine.holdThresholdElapsed() == nil)
+        #expect(machine.handle(.keyUp(keyCode: esc.keyCode, isSynthetic: false)) == .pass)
+    }
+
+    @Test func beendetEinLaufendesDiktatBeimPausieren() {
+        var machine = machineHoldingEsc()
+
+        let effects = machine.setSuspended(true)
+        #expect(effects.contains(.emit(.pressEnded)))
+        #expect(machine.isDictating == false)
+
+        // The release of the key that was held passes to the app.
+        #expect(machine.handle(.keyUp(keyCode: esc.keyCode, isSynthetic: false)) == .pass)
+    }
+
+    @Test func hörtNachDemFortsetzenWiederAufDieTaste() {
+        var machine = HoldKeyStateMachine(binding: esc)
+        _ = machine.setSuspended(true)
+        #expect(machine.setSuspended(false).isEmpty)
+
+        _ = machine.handle(.keyDown(keyCode: esc.keyCode, isAutorepeat: false, isSynthetic: false))
+        #expect(machine.holdThresholdElapsed() == .emit(.pressBegan))
+    }
 }

@@ -207,6 +207,15 @@ public extension Design {
         public static var barMinHeight: CGFloat { 3 * scale }
         public static var barMaxHeight: CGFloat { 20 * scale }
 
+        public static var cancelSize: CGFloat { 26 * scale }
+        public static var cancelGlyph: CGFloat { 10 * scale }
+        public static var cancelSpacing: CGFloat { 10 * scale }
+        /// Hover lifts fill and glyph: visible against the dark bubble, without
+        /// competing with the bars.
+        public static let cancelFill = Color.white.opacity(0.13)
+        public static let cancelFillHover = Color.white.opacity(0.28)
+        public static let cancelHover = Animation.easeOut(duration: 0.12)
+
         public static var horizontalPadding: CGFloat { 16 * scale }
         public static var verticalPadding: CGFloat { 11 * scale }
 

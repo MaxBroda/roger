@@ -17,7 +17,7 @@ After a change that needs a manual check in the app, the agent runs `bundle.sh` 
 
 ## Workflow
 
-Changes are planned with OpenSpec (`openspec/`, skills in `.claude/skills/`). The skills need the CLI: `npm i -g @fission-ai/openspec@2.3.0`. Flow: propose, review the artifacts, `openspec validate --strict`, apply, archive after merge. Project rules for the artifacts are in `openspec/config.yaml`.
+Changes are planned with OpenSpec (`openspec/`, skills in `.claude/skills/`). The skills need the CLI: `npm i -g @fission-ai/openspec@2.3.0`. Flow: propose, review the artifacts, `openspec validate --strict`, apply, archive. Archiving is the last commit inside the pull request, not a step after the merge. Project rules for the artifacts are in `openspec/config.yaml`.
 
 ## Conventions
 

@@ -6,11 +6,15 @@ import SwiftUI
 /// about to bind would close the window. A *local* monitor: it only applies
 /// while Roger is frontmost.
 struct HotkeyRecorder: View {
-    let keyCode: UInt16
+    let label: String
     /// The other hotkey's key code, if one exists — both monitors would
     /// otherwise race over the same physical key press.
     var excludedKeyCode: UInt16?
-    let onCapture: (UInt16) -> Void
+    /// For the toggle shortcut: a chord with at least one modifier, any
+    /// non-modifier key. Without it: a bare key, no typing keys.
+    var requiresModifier = false
+    var onArmedChange: ((Bool) -> Void)?
+    let onCapture: (UInt16, HotkeyModifiers) -> Void
 
     @State private var isArmed = false
     @State private var monitor: Any?
@@ -19,7 +23,7 @@ struct HotkeyRecorder: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Design.Space.sm) {
             HStack(spacing: Design.Space.md) {
-                Text(isArmed ? "Taste drücken …" : KeyNames.name(of: keyCode))
+                Text(isArmed ? "Taste drücken …" : label)
                     .textStyle(Design.Typography.status)
                     .foregroundStyle(isArmed ? Design.Palette.accentAmber : Design.Palette.textPrimary)
                     .frame(minWidth: 150, alignment: .leading)
@@ -57,6 +61,7 @@ struct HotkeyRecorder: View {
     private func arm() {
         rejected = nil
         isArmed = true
+        onArmedChange?(true)
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { event in
             MainActor.assumeIsolated { capture(event) }
             return nil
@@ -66,10 +71,16 @@ struct HotkeyRecorder: View {
     private func disarm() {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
+        guard isArmed else { return }
         isArmed = false
+        onArmedChange?(false)
     }
 
     private func capture(_ event: NSEvent) {
+        if requiresModifier {
+            captureShortcut(event)
+            return
+        }
         let code = event.keyCode
         if let reason = HotkeyBinding.unusableReason(keyCode: code) {
             rejected = rejectionMessage(for: reason, code: code)
@@ -87,7 +98,28 @@ struct HotkeyRecorder: View {
         }
         rejected = nil
         disarm()
-        onCapture(code)
+        onCapture(code, [])
+    }
+
+    /// Modifiers on their own only arm the chord; the key that follows decides.
+    private func captureShortcut(_ event: NSEvent) {
+        guard event.type == .keyDown else { return }
+        do {
+            let shortcut = try ToggleShortcut(
+                keyCode: event.keyCode,
+                modifiers: HotkeyModifiers(event.modifierFlags)
+            )
+            rejected = nil
+            disarm()
+            onCapture(shortcut.keyCode, shortcut.modifiers)
+        } catch {
+            rejected = """
+                \(KeyNames.name(of: event.keyCode)) allein lässt sich nicht belegen. \
+                Der Kurzbefehl braucht mindestens eine der Tasten ⌃, ⌥, ⇧ oder ⌘, \
+                sonst wäre die Taste in allen Apps weg.
+                """
+            disarm()
+        }
     }
 
     private func rejectionMessage(for reason: HotkeyBinding.UnusableReason, code: UInt16) -> String {
@@ -104,5 +136,16 @@ struct HotkeyRecorder: View {
             löst sie keinen Tastendruck aus und würde nie ein Diktat starten.
             """
         }
+    }
+}
+
+private extension HotkeyModifiers {
+    init(_ flags: NSEvent.ModifierFlags) {
+        var modifiers: HotkeyModifiers = []
+        if flags.contains(.control) { modifiers.insert(.control) }
+        if flags.contains(.option) { modifiers.insert(.option) }
+        if flags.contains(.shift) { modifiers.insert(.shift) }
+        if flags.contains(.command) { modifiers.insert(.command) }
+        self = modifiers
     }
 }
