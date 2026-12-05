@@ -86,6 +86,13 @@ struct ToggleKeyStateMachineTests {
         #expect(machine.handle(.keyUp(keyCode: esc)) == .pass)
     }
 
+    @Test func bleibtNachDemNeustartDesTapsPausiert() {
+        var machine = ToggleKeyStateMachine(shortcut: .controlEsc)
+        machine.setSuspended(true)
+        machine.reset()
+        #expect(machine.handle(down(esc, .control)) == .pass)
+    }
+
     @Test func lässtSynthetischeUndFremdeTastenDurch() {
         var machine = ToggleKeyStateMachine(shortcut: .controlEsc)
         machine.setCancelArmed(true)

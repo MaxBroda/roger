@@ -1,4 +1,5 @@
 import AVFAudio
+import Foundation
 import Testing
 
 @testable import RogerCore
@@ -68,6 +69,40 @@ struct DictationSessionModeTests {
         func stop() {
             continuation?.finish()
             continuation = nil
+        }
+    }
+
+    /// The first `start()` hangs until `releaseFirstStart()`, like a capture
+    /// device that takes seconds to open.
+    private final class SlowStartAudio: AudioCapturing, @unchecked Sendable {
+        private let lock = NSLock()
+        private let firstStart = DispatchSemaphore(value: 0)
+        private var continuation: AsyncStream<AudioChunk>.Continuation?
+        private var starts = 0
+        private var running = false
+
+        var startCount: Int { lock.withLock { starts } }
+        var isRunning: Bool { lock.withLock { running } }
+
+        func releaseFirstStart() { firstStart.signal() }
+
+        func start(outputFormat: AVAudioFormat) throws -> AsyncStream<AudioChunk> {
+            let isFirst = lock.withLock { starts += 1; return starts == 1 }
+            if isFirst { firstStart.wait() }
+            let (stream, continuation) = AsyncStream<AudioChunk>.makeStream()
+            lock.withLock {
+                self.continuation = continuation
+                running = true
+            }
+            return stream
+        }
+
+        func stop() {
+            lock.withLock {
+                continuation?.finish()
+                continuation = nil
+                running = false
+            }
         }
     }
 
@@ -219,12 +254,12 @@ struct DictationSessionModeTests {
         private(set) var completedCount = 0
         private var runTask: Task<Void, Never>?
 
-        init(limits: DictationLimits) {
+        init(limits: DictationLimits, audio: any AudioCapturing = HoldingAudio()) {
             session = DictationSession(
                 hotkey: hold,
                 llmHotkey: llm,
                 toggleHotkey: toggle,
-                audio: HoldingAudio(),
+                audio: audio,
                 transcriber: FakeTranscriber(gate: gate, text: "hallo welt"),
                 formatter: TaggingFormatter(tag: "STD"),
                 llmFormatter: TaggingFormatter(tag: "LLM"),
@@ -355,6 +390,30 @@ struct DictationSessionModeTests {
         await waitUntil { rig.session.state == .recording }
         #expect(!rig.session.isCancellable)
         rig.hold.send(.pressEnded)
+        await waitUntil { rig.injector.injected.count == 1 }
+        #expect(rig.completedCount == 1)
+    }
+
+    @Test func späterMikrofonstartNachAbbruchStopptDieNeueAufnahmeNicht() async throws {
+        let audio = SlowStartAudio()
+        let rig = Rig(limits: .default, audio: audio)
+        await rig.gate.open()
+        await rig.start()
+        defer { rig.stop() }
+
+        rig.toggle.send(.pressBegan)
+        await waitUntil { audio.startCount == 1 }
+        rig.session.cancelDictation()
+        rig.toggle.send(.pressBegan)
+        await waitUntil { rig.session.state == .recording }
+
+        audio.releaseFirstStart()
+        await waitUntil { audio.startCount == 2 && audio.isRunning }
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(audio.isRunning)
+        #expect(rig.session.state == .recording)
+
+        rig.toggle.send(.pressBegan)
         await waitUntil { rig.injector.injected.count == 1 }
         #expect(rig.completedCount == 1)
     }

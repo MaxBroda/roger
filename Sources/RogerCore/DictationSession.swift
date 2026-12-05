@@ -58,6 +58,9 @@ public final class DictationSession {
     private let spectrumBandCount: Int
 
     private var dictationTask: Task<Void, Never>?
+    /// A cancelled dictation can still be inside `openMicrophone`. The next one
+    /// waits for it, or its late `closeMicrophone` would stop the new recording.
+    private var cancelledTask: Task<Void, Never>?
     private var watchdog: Task<Void, Never>?
     /// Counts dictations: this is how a straggler tells whether it still belongs
     /// to the dictation it was started for.
@@ -189,6 +192,7 @@ public final class DictationSession {
         guard state == .recording, activeTrigger == .toggle else { return }
         Self.log.info("cancelDictation() generation=\(self.generation, privacy: .public)")
         dictationTask?.cancel()
+        cancelledTask = dictationTask
         closeMicrophone(audio)
         // From here the old dictation belongs to no one, like after a timeout.
         generation += 1
@@ -226,8 +230,11 @@ public final class DictationSession {
         media.pauseForDictation()
 
         let activeFormatter: any TextFormatting = mode == .llmCleanup ? (llmFormatter ?? formatter) : formatter
+        let cancelled = cancelledTask
+        cancelledTask = nil
 
         dictationTask = Task { [audio, transcriber, activeFormatter, injector] in
+            await cancelled?.value
             do {
                 let beginInstant = ContinuousClock.now
                 let format = await transcriber.preferredAudioFormat() ?? AudioFormat.fallback

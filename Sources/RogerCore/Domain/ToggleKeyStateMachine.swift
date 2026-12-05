@@ -79,9 +79,10 @@ public struct ToggleKeyStateMachine: Sendable {
         shortcut = newShortcut
     }
 
+    /// Keeps `isSuspended`: like the shortcut, it is set from outside and must
+    /// survive the restart of the tap.
     public mutating func reset() {
         isCancelArmed = false
-        isSuspended = false
         swallowedKeys.removeAll()
     }
 }
