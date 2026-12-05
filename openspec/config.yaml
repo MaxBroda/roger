@@ -27,4 +27,4 @@ operations:
     guidance:
       - Run swift build and swift test after each task group and fix failures before moving on.
       - Never commit or push; the user reviews and commits.
-      - After building the app bundle, tell the user to run scripts/reset-permissions.sh and grant permissions again; an ad-hoc signed rebuild silently loses them.
+      - "For the manual check, run scripts/bundle.sh yourself. If it printed [signiert: -] (ad hoc), also run scripts/reset-permissions.sh, then tell the user to open ~/Applications/Roger.app and grant microphone and accessibility again. With a Developer ID signature, skip the reset."
