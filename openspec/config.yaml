@@ -12,6 +12,7 @@ rules:
     - Link the GitHub change issue (MaxBroda/roger#<n>) at the top.
     - "Always include an \"Out of Scope\" section: everything that was described or discussed but is not built in this change, each with the reason and a link to the out-of-scope issue. Write \"None\" if nothing was left out."
     - When a gap is found later (while specifying, implementing or testing), add it to the Out of Scope section instead of dropping it silently.
+    - "The out-of-scope issue is a sub-issue of the epic \"Out of scope: collected follow-ups from specified changes\" (MaxBroda/roger#51), never a standalone issue. It names the change issue it comes from and lists each left-out item with its reason. Write \"None\" in the proposal and create no issue when nothing was left out."
   specs:
     - "Every capability with user-visible behaviour includes a state matrix as a Markdown table: rows are states (e.g. idle, recording, transcribing, error, permission missing, setting on/off), columns are the surfaces the change touches (main window, settings, menu bar, HUD, hotkey). Every cell names the expected behaviour and the scenario that covers it, or says n/a with a reason."
     - Cover error and edge states, not only the happy path.
