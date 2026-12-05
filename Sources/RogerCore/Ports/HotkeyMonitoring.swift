@@ -1,6 +1,8 @@
 public enum HotkeyEvent: Equatable, Sendable {
     case pressBegan
     case pressEnded
+    /// Discard the running dictation without injecting.
+    case cancelRequested
 }
 
 /// Watches the push-to-talk key.
@@ -11,4 +13,11 @@ public enum HotkeyEvent: Equatable, Sendable {
 public protocol HotkeyMonitoring: AnyObject, Sendable {
     func start() throws -> AsyncStream<HotkeyEvent>
     func stop()
+    /// While suspended, the key does nothing and every event passes to the app.
+    func setSuspended(_ suspended: Bool)
+}
+
+/// The toggle shortcut. Also owns the cancel key, which only acts while armed.
+public protocol ToggleKeyMonitoring: HotkeyMonitoring {
+    func setCancelArmed(_ armed: Bool)
 }

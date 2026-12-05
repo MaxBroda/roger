@@ -31,15 +31,20 @@ final class HUDPanel {
     )
 
     private let model = HUDModel()
+    /// The × in the bubble. Set once by whoever owns the session.
+    var onCancel: (() -> Void)?
     /// Built fresh for every bubble and dropped afterwards — see ``show()``.
     private var panel: NSPanel?
 
     private var dismissTask: Task<Void, Never>?
     private var verifyTask: Task<Void, Never>?
 
-    func render(_ state: DictationState) {
+    func render(_ state: DictationState, isCancellable: Bool) {
         let wasVisible = model.isVisible
-        model.update(state)
+        model.update(state, isCancellable: isCancellable)
+        // Clicks only while there is something to click — otherwise the bubble
+        // would block whatever sits underneath it.
+        panel?.ignoresMouseEvents = !model.isCancellable
         if model.isVisible {
             expand(comingUp: !wasVisible)
         } else {
@@ -101,11 +106,15 @@ final class HUDPanel {
             backing: .buffered,
             defer: false
         )
-        panel.contentView = NSHostingView(rootView: DictationHUDView(model: model))
+        panel.contentView = FirstClickHostingView(
+            rootView: DictationHUDView(model: model) { [weak self] in self?.onCancel?() }
+        )
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
-        panel.ignoresMouseEvents = true
+        panel.ignoresMouseEvents = !model.isCancellable
+        // Hover on × needs mouse-moved events in a panel that never becomes key.
+        panel.acceptsMouseMovedEvents = true
         panel.isMovable = false
         panel.hidesOnDeactivate = false
         // ARC owns the panel through `self.panel`; the AppKit-era release on
@@ -179,4 +188,10 @@ final class HUDPanel {
             y: visible.minY + Metrics.bottomInset - Metrics.height / 2
         )
     }
+}
+
+/// The panel never becomes key, so without this the first click on × would
+/// only be spent on activating it.
+private final class FirstClickHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
