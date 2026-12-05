@@ -1,0 +1,30 @@
+schema: spec-driven
+
+context: |
+  Roger is a push-to-talk dictation app for macOS 26+ on Apple Silicon, written in Swift with SwiftPM.
+  RogerCore holds the platform-independent logic behind ports (protocols) and adapters; Roger holds the AppKit/SwiftUI app.
+  New behaviour that is not pure UI goes into RogerCore, behind a port where it touches the system, and comes with tests in Tests/RogerCoreTests.
+  The app is used through several surfaces at once: main window, settings window, menu bar item, floating HUD and the global hotkey.
+  Write all artifacts in English.
+
+rules:
+  proposal:
+    - Link the GitHub change issue (MaxBroda/roger#<n>) at the top.
+    - "Always include an \"Out of Scope\" section: everything that was described or discussed but is not built in this change, each with the reason and a link to the out-of-scope issue. Write \"None\" if nothing was left out."
+    - When a gap is found later (while specifying, implementing or testing), add it to the Out of Scope section instead of dropping it silently.
+  specs:
+    - "Every capability with user-visible behaviour includes a state matrix as a Markdown table: rows are states (e.g. idle, recording, transcribing, error, permission missing, setting on/off), columns are the surfaces the change touches (main window, settings, menu bar, HUD, hotkey). Every cell names the expected behaviour and the scenario that covers it, or says n/a with a reason."
+    - Cover error and edge states, not only the happy path.
+  design:
+    - Name which files and types change and which are new. Prefer the existing style of touched code; new standalone parts follow ports and adapters.
+    - Persisted settings state their key, type, default and migration from the previous value.
+  tasks:
+    - Every task that adds or changes logic in RogerCore includes writing or updating its tests.
+    - "End with a verification section: swift build, swift test, and a manual check list derived from the state matrix."
+
+operations:
+  apply:
+    guidance:
+      - Run swift build and swift test after each task group and fix failures before moving on.
+      - Never commit or push; the user reviews and commits.
+      - After building the app bundle, tell the user to run scripts/reset-permissions.sh and grant permissions again; an ad-hoc signed rebuild silently loses them.

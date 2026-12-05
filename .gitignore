@@ -4,5 +4,6 @@
 .DS_Store
 
 # Lokale Werkzeugkonfiguration und Bauergebnisse
-.claude/
+.claude/*
+!.claude/skills/
 dist/
