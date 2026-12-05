@@ -7,6 +7,7 @@ import SwiftUI
 @MainActor
 final class MainWindowController: NSObject, NSWindowDelegate {
     private let app: RogerApp
+    private let navigation = MainWindowNavigation()
     private var window: NSWindow?
 
     /// Drives the activation policy: in menu-bar-only mode Roger has to become a
@@ -20,7 +21,8 @@ final class MainWindowController: NSObject, NSWindowDelegate {
 
     var isVisible: Bool { window?.isVisible == true }
 
-    func present() {
+    func present(_ tab: MainWindowTab) {
+        navigation.tab = tab
         onVisibilityWillChange?(true)
 
         if let window {
@@ -44,7 +46,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         // focus rings, menus — flash inside the housing.
         window.appearance = NSAppearance(named: .darkAqua)
         window.backgroundColor = NSColor(Design.Palette.background)
-        window.contentView = NSHostingView(rootView: MainWindowView(app: app))
+        window.contentView = NSHostingView(rootView: MainWindowView(app: app, navigation: navigation))
         window.delegate = self
         window.setFrameAutosaveName("RogerMainWindow")
         if window.frame.origin == .zero { window.center() }
@@ -58,7 +60,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         window.makeKeyAndOrderFront(nil)
     }
 
-    /// A closed window is dropped rather than kept for the next `present()`.
+    /// A closed window is dropped rather than kept for the next `present(_:)`.
     /// The `NSHostingView` keeps observing `RogerApp` and keeps running whatever
     /// animation is in flight for as long as it exists — a window nobody can see
     /// went on costing a frame's work for the rest of the session.
@@ -68,6 +70,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     /// instead of at the next AppKit event, the same reason ``HUDPanel`` uses one.
     func windowWillClose(_ notification: Notification) {
         onVisibilityWillChange?(false)
+        navigation.query = ""
         let closing = window
         closing?.delegate = nil
         window = nil

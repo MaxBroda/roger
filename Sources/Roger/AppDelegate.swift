@@ -10,7 +10,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: StatusItemController?
     private var hud: HUDPanel?
     private var mainWindow: MainWindowController?
-    private var settings: SettingsWindowController?
     private var onboarding: OnboardingWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -20,8 +19,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.hud = hud
 
         let statusItem = StatusItemController(app: app)
-        statusItem.onOpenMainWindow = { [weak self] in self?.mainWindow?.present() }
-        statusItem.onOpenSettings = { [weak self] in self?.settings?.present() }
+        statusItem.onOpenMainWindow = { [weak self] in self?.mainWindow?.present(.log) }
+        statusItem.onOpenSettings = { [weak self] in self?.mainWindow?.present(.settings) }
         statusItem.onShowSetup = { [weak self] in self?.onboarding?.present() }
         statusItem.onQuit = { NSApplication.shared.terminate(nil) }
         self.statusItem = statusItem
@@ -39,26 +38,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         self.mainWindow = mainWindow
 
-        let settings = SettingsWindowController(app: app)
-        settings.onVisibilityWillChange = { [weak self] willShow in
-            self?.windowVisibilityWillChange(to: willShow)
-        }
-        self.settings = settings
-
         let onboarding = OnboardingWindow()
         onboarding.onVisibilityWillChange = { [weak self] willShow in
             self?.windowVisibilityWillChange(to: willShow)
         }
         onboarding.onCompleted = { [weak self] in
             self?.app.startDictationStack()
-            self?.mainWindow?.present()
+            self?.mainWindow?.present(.log)
         }
         self.onboarding = onboarding
 
         // History and dictionary stay readable even without permissions — except
         // in menu-bar-only mode, where staying out of sight is the point.
         if !app.isMenuBarOnly {
-            mainWindow.present()
+            mainWindow.present(.log)
         }
 
         // Without this window there is no way to grant a missing permission.
@@ -81,7 +74,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var hasVisibleWindow: Bool {
         mainWindow?.isVisible == true
-            || settings?.isVisible == true
             || onboarding?.isVisible == true
     }
 
@@ -107,16 +99,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !flag { mainWindow?.present() }
+        if !flag { mainWindow?.present(.log) }
         return true
     }
 
     @objc func showMainWindow(_ sender: Any?) {
-        mainWindow?.present()
+        mainWindow?.present(.log)
     }
 
     @objc func showSettings(_ sender: Any?) {
-        settings?.present()
+        mainWindow?.present(.settings)
     }
 
     @objc func showOnboarding(_ sender: Any?) {
