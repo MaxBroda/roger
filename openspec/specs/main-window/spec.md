@@ -1,4 +1,4 @@
-# Spec Delta
+# main-window Specification
 
 ## Purpose
 
@@ -20,7 +20,7 @@ State matrix. Surfaces touched: main window, app menu (⌘,), menu bar item. The
 | Recording or transcribing in progress | Tab switches do not affect the dictation; control head reflects it on Verlauf and Wörterbuch — *Dictation is independent of the tab* | Opens settings without interrupting the dictation — *Dictation is independent of the tab* | n/a, menu bar status is unchanged by this change |
 | Any state: HUD, global hotkey | n/a, not touched by this change; covered by *Dictation is independent of the tab* | n/a | n/a |
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Tab row below the title bar
 The main window SHALL show a row with three tabs, in this order: Verlauf, Wörterbuch, Einstellungen, directly below its title bar. Exactly one tab SHALL be active, and the row SHALL stay in the same position on every tab.
@@ -71,11 +71,15 @@ The control head (level meter, status and readouts) SHALL show below the tab row
 - **THEN** the control head is not shown and the settings start directly below the tab row
 
 ### Requirement: Settings tab offers the existing settings
-The Einstellungen tab SHALL offer exactly the settings the former settings window offered, in the same order and with the same behaviour. Its content SHALL scroll inside the tab when it does not fit.
+The Einstellungen tab SHALL offer exactly the settings the former settings window offered, in the same order and with the same behaviour. Like the other tabs, it SHALL use the full width and height of the content area and scroll inside the tab when it does not fit.
 
 #### Scenario: Same settings as before
 - **WHEN** Einstellungen is active
 - **THEN** it shows Push-to-Talk, LLM cleanup, language, microphone, operation mode, typing speed and files, and each setting changes and persists as it did in the settings window
+
+#### Scenario: Settings use the full window width
+- **WHEN** Einstellungen is active and the window is resized
+- **THEN** the settings panels span the full content width, aligned with the edges of the tab row, as the content of Verlauf and Wörterbuch does
 
 #### Scenario: Settings scroll at minimum size
 - **WHEN** the main window has its minimum size and Einstellungen is active

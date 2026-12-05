@@ -53,13 +53,13 @@ On `windowWillClose` the controller resets `query` to `""`, which keeps today's 
 
 ### Layout order: title bar → tab row → control head → content
 
-The tab row moves directly below the title bar, above the control head. That way hiding the control head on Einstellungen does not move the tabs (spec: *Tab row below the title bar*). The row is `SegmentedSelector` with three options, a `Spacer`, then the search field at a fixed width (260 pt, like today's selector) on Verlauf/Wörterbuch. On Einstellungen the field is not rendered. The row gets a fixed minimum height equal to the field's height, so it does not shrink.
+The tab row moves directly below the title bar, above the control head. That way hiding the control head on Einstellungen does not move the tabs (spec: *Tab row below the title bar*). The row is `SegmentedSelector` with three options, a `Spacer`, then the search field at a fixed width (260 pt, like today's selector) on Verlauf/Wörterbuch. On Einstellungen the field stays in the layout but is faded out, disabled and hidden from accessibility, so the row keeps exactly its height without a hard-coded number.
 
 `ControlHeadView` is rendered only on Verlauf and Wörterbuch. Removing it from the tree on Einstellungen also stops the level meter's ~50 Hz redraws while settings are shown.
 
 ### SettingsView fits into the tab
 
-`SettingsView` keeps its panels and its `ScrollView`. It drops `.frame(width: 560, height: 640)` and its own background. Instead the inner `VStack` gets `.frame(maxWidth: 560)`, centred, and the `ScrollView` fills the tab. The main window's own padding replaces the old outer padding, so the panels line up with the other tabs. The doc comment changes from "Settings window" wording to the tab.
+`SettingsView` keeps its panels and its `ScrollView`. It drops `.frame(width: 560, height: 640)` and its own background. The `ScrollView` fills the tab and the panels span its full width, like the content of Verlauf and Wörterbuch. A centred 560 pt column was considered and rejected: every tab should be built the same way and use the whole window. The main window's own padding replaces the old outer padding, so the panels line up with the other tabs. The doc comment changes from "Settings window" wording to the tab.
 
 ### Settings window removed
 
@@ -72,7 +72,7 @@ The tab row moves directly below the title bar, above the control head. That way
 | `Sources/Roger/Main/MainWindowNavigation.swift` | new: `MainWindowTab`, `MainWindowNavigation` |
 | `Sources/Roger/Main/MainWindowView.swift` | takes the navigation model; new layout order; three tabs; search and control head per tab |
 | `Sources/Roger/Main/MainWindowController.swift` | owns the navigation model; `present(_:)`; resets query on close |
-| `Sources/Roger/Settings/SettingsView.swift` | drops fixed frame and background; width cap |
+| `Sources/Roger/Settings/SettingsView.swift` | drops fixed frame and background; fills the tab |
 | `Sources/Roger/Settings/SettingsWindowController.swift` | deleted |
 | `Sources/Roger/AppDelegate.swift` | entry points per table above; settings controller removed |
 | `README.md` | ⌘, opens the Einstellungen tab; layout tree `Settings/` description |
@@ -85,7 +85,6 @@ None added or changed. The frame autosave `RogerMainWindow` stays. The old setti
 
 ## Risks / Trade-offs
 
-- [The settings content is narrower than the window, so wide windows show empty space on both sides] → accepted; a centred column at 560 pt reads better than stretched panels.
 - [The content jumps up on Einstellungen because the control head is gone] → the tab row stays fixed; only the content below it moves, which is what the user chose.
 - [The hotkey recorder's local key monitor now runs in the window that also has the search field] → the recorder swallows every key while armed, as before, and `onDisappear` disarms it on a tab switch. Covered by a manual check.
 - [Menu bar only mode loses the settings window as a second "visible window"] → `hasVisibleWindow` now depends on main and onboarding windows only; the manual check covers opening and closing settings in this mode.
