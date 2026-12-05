@@ -10,9 +10,8 @@ wer einen braucht, den es nicht gibt, legt ihn im Namensraum `Design` an.
 
 Wo die Regel endet: Farbe, Schrift, Abstand, Radius, Kante, Schatten, Bewegung
 und Deckkraft kommen ausnahmslos aus den Tokens. Die Maße *eines bestimmten
-Fensters* — 560 × 740 für die Einstellungen, 780 × 540 als Mindestmaß des
-Hauptfensters, 82 pt Einzug für die drei Systemknöpfe — stehen bei diesem
-Fenster. Sie beschreiben kein wiederverwendbares Verhältnis, und als Token
+Fensters* — 780 × 540 als Mindestmaß des Hauptfensters, 82 pt Einzug für die drei Systemknöpfe — stehen bei
+diesem Fenster. Sie beschreiben kein wiederverwendbares Verhältnis, und als Token
 hießen sie `settingsWidth` und wären nur ein Umweg.
 
 **Das Einrichtungsfenster ist ganz ausgenommen.** Es benutzt Systemschriften,

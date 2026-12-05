@@ -4,7 +4,7 @@ context: |
   Roger is a push-to-talk dictation app for macOS 26+ on Apple Silicon, written in Swift with SwiftPM.
   RogerCore holds the platform-independent logic behind ports (protocols) and adapters; Roger holds the AppKit/SwiftUI app.
   New behaviour that is not pure UI goes into RogerCore, behind a port where it touches the system, and comes with tests in Tests/RogerCoreTests.
-  The app is used through several surfaces at once: main window, settings window, menu bar item, floating HUD and the global hotkey.
+  The app is used through several surfaces at once: main window (tabs: history, dictionary, settings), menu bar item, floating HUD and the global hotkey.
   Write all artifacts in English.
 
 rules:

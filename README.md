@@ -4,7 +4,8 @@ Push-to-talk dictation for macOS. Hold a key, speak, let go — the text lands i
 whatever app has focus. Recognition runs entirely on device: no account, no
 network, no API cost.
 
-Roger is a normal Mac app with a Dock icon, a main window and settings on ⌘, —
+Roger is a normal Mac app with a Dock icon and one main window — settings are a
+tab in it, on ⌘, —
 and it can also run as a menu bar only tool that stays out of the way.
 
 ## Features
@@ -65,8 +66,9 @@ events.
 **Hold Esc**, speak, release. The text appears at the cursor. On the first
 dictation macOS downloads the speech model once; the menu bar shows progress.
 
-The main window shows the level meter, the transcript log and the dictionary.
-Settings are on ⌘, :
+The main window has three tabs: **Verlauf** (transcript log), **Wörterbuch**
+(dictionary) and **Einstellungen**. The first two show the level meter and a
+search field. ⌘, opens the window on the settings tab:
 
 | Setting | What it does |
 |---|---|
@@ -100,7 +102,8 @@ Switchable under **Operation** in settings:
 | Window at launch | yes | no |
 | Push-to-talk | yes | yes |
 
-In menu bar only mode, windows and settings are reachable from the menu bar icon.
+In menu bar only mode, the main window and its settings tab are reachable from the
+menu bar icon.
 While a window is open Roger behaves like a regular app again, and returns to the
 background when the last window closes. The switch takes effect once the last
 window is closed.
@@ -123,9 +126,9 @@ Sources/
     SpectrumAnalyzer.swift      FFT for the level meter
   Roger/                        the macOS app
     Design/                     design tokens and reusable components
-    Main/                       main window: control head, transcript log, dictionary panel
+    Main/                       main window: tabs, control head, transcript log, dictionary panel
     HUD/                        floating recording panel
-    Settings/                   settings window, hotkey recorder
+    Settings/                   settings tab content, hotkey recorder
     Onboarding/                 first-run permission flow
     RogerApp.swift              application service owning the dictation stack
     AppDelegate.swift           wiring of session, hotkey and windows
