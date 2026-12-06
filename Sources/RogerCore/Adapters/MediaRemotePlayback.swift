@@ -71,14 +71,16 @@ public final class MediaRemotePlayback: MediaPlaybackControlling, @unchecked Sen
     }
 
     public func resumeAfterDictation(waitingForRoute: Bool) {
+        // Read at the call, not on the queue: a press in between must already count as newer.
+        let epoch = lock.withLock { sessionEpoch }
         guard waitingForRoute else {
             // Quit: runs synchronously, since afterwards there may be no process left;
             // `isTerminating` cuts a running Bluetooth wait short.
             lock.withLock { isTerminating = true }
-            queue.sync { self.resume(waitingForRoute: false) }
+            queue.sync { self.resume(waitingForRoute: false, epoch: epoch) }
             return
         }
-        queue.async { self.resume(waitingForRoute: true) }
+        queue.async { self.resume(waitingForRoute: true, epoch: epoch) }
     }
 
     private func pause() {
@@ -96,12 +98,10 @@ public final class MediaRemotePlayback: MediaPlaybackControlling, @unchecked Sen
         }
     }
 
-    private func resume(waitingForRoute: Bool) {
-        let (shouldResume, baseline, epoch) = lock.withLock {
-            (didPause, routeBeforePause, sessionEpoch)
-        }
+    private func resume(waitingForRoute: Bool, epoch: Int) {
+        let (shouldResume, baseline) = lock.withLock { (didPause, routeBeforePause) }
         guard shouldResume else { return }
-        if waitingForRoute { waitForHeadsetToLeaveCallMode(baseline) }
+        if waitingForRoute { waitForHeadsetToLeaveCallMode(baseline, epoch: epoch) }
         let committed = lock.withLock { () -> Bool in
             guard sessionEpoch == epoch else { return false }
             didPause = false
@@ -112,11 +112,12 @@ public final class MediaRemotePlayback: MediaPlaybackControlling, @unchecked Sen
     }
 
     /// A fixed wait: the output sample rate is no reliable tell that a headset left call mode.
-    private func waitForHeadsetToLeaveCallMode(_ baseline: AudioDeviceEnumerator.OutputRoute?) {
+    /// Ends early on quit or when a newer dictation starts, whose pause waits on this queue.
+    private func waitForHeadsetToLeaveCallMode(_ baseline: AudioDeviceEnumerator.OutputRoute?, epoch: Int) {
         guard baseline?.transport == .bluetooth else { return }
         let deadline = ContinuousClock.now + Self.bluetoothResumeDelay
         while ContinuousClock.now < deadline {
-            guard !lock.withLock({ isTerminating }) else { return }
+            guard !lock.withLock({ isTerminating || sessionEpoch != epoch }) else { return }
             Thread.sleep(forTimeInterval: Self.terminationPollIntervalSeconds)
         }
     }

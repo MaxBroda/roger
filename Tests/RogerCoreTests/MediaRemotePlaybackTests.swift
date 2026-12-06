@@ -23,7 +23,10 @@ private final class RecordingCommands: MediaCommandSending, @unchecked Sendable 
 }
 
 struct MediaRemotePlaybackTests {
-    private func makePlayback(playerPlaying: Bool) -> (MediaRemotePlayback, RecordingCommands) {
+    private func makePlayback(
+        playerPlaying: Bool,
+        outputTransport: InputDevice.Transport? = nil
+    ) -> (MediaRemotePlayback, RecordingCommands) {
         let defaults = UserDefaults(suiteName: "MediaRemotePlaybackTests-\(UUID().uuidString)")!
         let preference = MusicPausePreference(defaults: defaults)
         preference.store(true)
@@ -32,7 +35,7 @@ struct MediaRemotePlaybackTests {
             preference: preference,
             nowPlaying: StubNowPlaying(playing: playerPlaying),
             commands: commands,
-            outputRoute: { nil }
+            outputRoute: { outputTransport.map { .init(deviceID: 1, transport: $0) } }
         )
         return (playback, commands)
     }
@@ -70,5 +73,17 @@ struct MediaRemotePlaybackTests {
         playback.resumeAfterDictation(waitingForRoute: false)
 
         #expect(commands.commands.isEmpty)
+    }
+
+    @Test func neuesDiktatWartetNichtAufDieBluetoothPauseDesVorigen() async {
+        let (playback, commands) = makePlayback(playerPlaying: true, outputTransport: .bluetooth)
+        await playback.pauseForDictation().value
+        playback.resumeAfterDictation(waitingForRoute: true)
+
+        let start = ContinuousClock.now
+        await playback.pauseForDictation().value
+
+        #expect(ContinuousClock.now - start < .milliseconds(500))
+        #expect(commands.commands == [.pause])
     }
 }

@@ -34,7 +34,7 @@ Resume, in `resumeAfterDictation(waitingForRoute:)`:
 
 Ordering contract: every call returns at once and takes effect in the order it was made. All commands run on one serial queue. A resume that overtakes its pause finds nothing to resume and leaves the music down with nobody to bring it back. The queue also keeps CoreAudio off the main thread; the first CoreAudio query takes tens of milliseconds, and a stalled main thread costs Roger its event tap (see 0002).
 
-A session epoch guards the Bluetooth wait. `pauseForDictation()` bumps it before dispatching, so it is in effect while an earlier resume is still waiting on the queue. A resume that finds a newer epoch after its wait leaves the music paused; the newer dictation owns it and resumes it itself.
+A session epoch guards the Bluetooth wait. `pauseForDictation()` bumps it before dispatching, and `resumeAfterDictation(waitingForRoute:)` reads it at the call, not on the queue, so a press in between already counts as newer. A waiting resume ends its wait as soon as the epoch moves on, because the newer dictation's pause, and with it its microphone, waits behind it on the queue. It then leaves the music paused; the newer dictation owns it and resumes it itself.
 
 Warm-up: at launch, if the feature is on, `warmUp()` loads the framework and runs the probe once on the queue. Both costs would otherwise land in the first dictation.
 
