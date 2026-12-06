@@ -1,9 +1,6 @@
 import Foundation
 
-/// Remembers the toggle shortcut across launches. Same shape as
-/// ``LLMHotkeyPreference``.
-///
-/// `@unchecked Sendable`: `UserDefaults` is thread-safe but not annotated as such.
+// `UserDefaults` is thread-safe but not annotated `Sendable`.
 public struct ToggleHotkeyPreference: @unchecked Sendable {
     private static let keyCodeKey = "com.mbr.roger.toggleHotkey.keyCode"
     private static let modifiersKey = "com.mbr.roger.toggleHotkey.modifiers"
@@ -14,8 +11,7 @@ public struct ToggleHotkeyPreference: @unchecked Sendable {
         self.defaults = defaults
     }
 
-    /// A stored pair that is no longer valid falls back to the default rather
-    /// than leaving Roger without a toggle shortcut.
+    /// A stored pair that is no longer valid falls back to the default.
     public var shortcut: ToggleShortcut {
         guard let keyCode = defaults.object(forKey: Self.keyCodeKey) as? Int,
               let modifiers = defaults.object(forKey: Self.modifiersKey) as? Int,

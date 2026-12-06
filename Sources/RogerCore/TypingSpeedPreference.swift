@@ -1,8 +1,6 @@
 import Foundation
 
-/// How fast the user types — what the saved-time readout compares dictation to.
-///
-/// `@unchecked Sendable`: `UserDefaults` is thread-safe but not annotated as such.
+// `UserDefaults` is thread-safe but not annotated `Sendable`.
 public struct TypingSpeedPreference: @unchecked Sendable {
     private static let key = "com.mbr.roger.typingWordsPerMinute"
 

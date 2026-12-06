@@ -2,7 +2,7 @@ import Foundation
 import os
 import Observation
 
-/// The dictation log — local only, a file next to the dictionary.
+/// The dictation log, stored locally only.
 @MainActor
 @Observable
 public final class HistoryStore {
@@ -14,14 +14,12 @@ public final class HistoryStore {
     /// Capped, because the file is rewritten in full after every dictation.
     private let limit: Int
 
+    private static let mondayWeekday = 2
+
     private let file: JSONFile<HistoryArchive>
 
-    /// Read on every append rather than captured once: the store outlives the
-    /// week it was built in, and a snapshot would stamp Monday's dictations with
-    /// the day Roger happened to launch.
     private let now: @Sendable () -> Date
 
-    /// The running week. Private: outside this type it is only ever the saving.
     private var week: WeekTally
 
     public private(set) var fileProblem: StoredFileProblem?
@@ -46,15 +44,9 @@ public final class HistoryStore {
         }
         self.records = archive.records
         self.lifetimeWords = archive.lifetimeWords
-        // No tally yet means an archive from before this stat: build one from
-        // the entries still in the log, which for the running week is all of
-        // them — the cap only bites from the 501st dictation in a week.
         self.week = archive.week ?? Self.tally(ofWeekContaining: now(), in: archive.records)
     }
 
-    /// A store frozen at one date. For tests: they need `append` to stamp an
-    /// entry with a date they chose, or an assertion about "next week" starts
-    /// depending on the day the suite happens to run.
     convenience init(fileURL: URL, clockAt date: Date, limit: Int = 500) {
         self.init(fileURL: fileURL, now: { date }, limit: limit)
     }
@@ -87,9 +79,8 @@ public final class HistoryStore {
         week.spokenSeconds += spokenSeconds
     }
 
-    /// What dictating saved over typing this week's words at `speed`. Zero once
-    /// `now` has moved past the counted week — the tally is not rewritten until
-    /// the next dictation, and until then it describes a week that is over.
+    /// Zero once `now` has left the counted week: the tally is only rewritten by
+    /// the next dictation.
     public func timeSavedThisWeek(typingAt speed: TypingSpeed, now: Date = Date()) -> SavedTime {
         guard week.weekStart == Self.weekStart(containing: now) else {
             return SavedTime(words: 0, spokenSeconds: 0, typingAt: speed)
@@ -97,20 +88,14 @@ public final class HistoryStore {
         return SavedTime(words: week.words, spokenSeconds: week.spokenSeconds, typingAt: speed)
     }
 
-    /// Monday, whatever `Calendar.current` considers the first weekday — that
-    /// follows a regional setting, and the readout should not silently mean a
-    /// different week on a machine set to US formats.
+    /// Monday, regardless of the region's first weekday.
     public static func weekStart(containing date: Date) -> Date {
         var calendar = Calendar.current
-        calendar.firstWeekday = 2
+        calendar.firstWeekday = mondayWeekday
         return calendar.dateInterval(of: .weekOfYear, for: date)?.start ?? date
     }
 
-    /// Entries from before Roger timed a dictation have words but no duration.
-    /// Their speech time is estimated rather than taken as zero, which would
-    /// credit dictation with their full typing time — and rather than dropping
-    /// them, which empties the readout for the week the update lands in. Only
-    /// that one week can contain such entries.
+    /// Entries without a duration predate its measurement; their speech time is estimated.
     private static func tally(ofWeekContaining now: Date, in records: [DictationRecord]) -> WeekTally {
         let start = weekStart(containing: now)
         let entries = records.filter { weekStart(containing: $0.recordedAt) == start }
@@ -130,8 +115,7 @@ public final class HistoryStore {
         persist()
     }
 
-    /// Clears the entries, keeps the totals — emptying the store does not
-    /// unspeak the words.
+    /// Clears the entries but keeps the totals.
     public func clear() {
         records.removeAll()
         persist()

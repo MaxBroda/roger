@@ -2,9 +2,6 @@ import AppKit
 import RogerCore
 import SwiftUI
 
-/// The log: what was dictated, when, and what the dictionary changed. That last
-/// line is the actual point — a text that is right looks exactly like one that
-/// was never wrong.
 struct TranscriptLogView: View {
     let app: RogerApp
     let query: String
@@ -126,7 +123,6 @@ private struct TranscriptRow: View {
     }
 }
 
-/// Deliberately faint: an empty list is a state, not an error.
 struct EmptyPanelHint: View {
     let text: String
 

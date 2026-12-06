@@ -1,22 +1,7 @@
 import Foundation
 import os
 
-/// Answers ``NowPlayingProbing`` by running a JXA script through `osascript`.
-///
-/// `MediaRemote`'s now-playing info needs an entitlement Apple stopped handing
-/// out with macOS 15.4 — reading it from inside Roger's own process returns
-/// `nil`. `osascript` is Apple-signed and unaffected by that gate, so the
-/// script (``Resources/now-playing.js`` in the bundle) reads the same private
-/// class from its own process instead.
-///
-/// Any failure here — the script missing, the call timing out, unparsable
-/// output — is read as "nothing is playing". Guessing "playing" is what
-/// caused Roger to resume music nobody had started (issue #26); guessing
-/// "not playing" only risks not muting something, which is silent and
-/// recoverable.
-/// Runs the bundled script and returns its stdout, or `nil` if the process
-/// could not be launched, exited unsuccessfully, or timed out. Exists so
-/// ``NowPlayingMonitor`` can be tested without actually spawning `osascript`.
+/// Returns the script's stdout, or `nil` if it could not launch, failed or timed out.
 protocol NowPlayingScriptRunning: Sendable {
     func run(scriptURL: URL, timeout: TimeInterval) -> String?
 }
@@ -57,6 +42,8 @@ struct OSAScriptRunner: NowPlayingScriptRunning {
     }
 }
 
+/// Any failure reads as "nothing playing": a wrong "playing" would later resume
+/// music nobody had started.
 public struct NowPlayingMonitor: NowPlayingProbing {
     private static let log = Logger(
         subsystem: Bundle.main.bundleIdentifier ?? "com.mbr.roger",
@@ -86,9 +73,6 @@ public struct NowPlayingMonitor: NowPlayingProbing {
         return Self.parse(output)
     }
 
-    /// The script's stdout is one JSON object, but only the *last* line counts
-    /// — kept forgiving on purpose in case a future macOS starts writing
-    /// something ahead of it.
     static func parse(_ output: String) -> Bool {
         guard
             let line = output.split(separator: "\n").last,

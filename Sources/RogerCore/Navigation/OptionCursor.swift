@@ -39,9 +39,8 @@ public struct OptionCursor<Option: Hashable & Sendable>: Equatable, Sendable {
         return result
     }
 
-    /// Keeps the current option while it is still there and enabled. Otherwise
-    /// the cursor lands on the enabled option closest to where it was, so a
-    /// vanished microphone row does not throw it back to the top.
+    /// Keeps the current option while it is there and enabled, otherwise moves to
+    /// the nearest enabled one, so a vanished row does not throw it back to the top.
     public func reconciled(with newEntries: [Entry]) -> OptionCursor {
         var result = OptionCursor(newEntries)
         guard let current else { return result }

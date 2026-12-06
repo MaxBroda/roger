@@ -1,7 +1,6 @@
 import Foundation
 
-/// How the running dictation was started — which decides what may end it.
-/// Independent of ``DictationMode``, which only picks the formatter.
+/// How the running dictation was started, which decides what may end it.
 public enum DictationTrigger: Sendable, Equatable {
     /// A push-to-talk key: ends on its own release.
     case hold
@@ -11,8 +10,7 @@ public enum DictationTrigger: Sendable, Equatable {
     case button
 }
 
-/// Ceilings so no state can hang — without them any backend stall is final and
-/// only a relaunch brings Roger back.
+/// Ceilings so a stalled backend cannot hang a state for good.
 public struct DictationLimits: Sendable {
     /// Not applied to a toggle recording: it runs until the user ends it.
     public var recording: Duration

@@ -1,10 +1,8 @@
-/// What Roger will actually record from, and whether that is what the user
-/// asked for. The distinction exists because a substitution nobody sees is how
-/// a dictation ends up on a Bluetooth headset the setting was meant to avoid.
+/// What Roger records from, and whether the user asked for it: an unseen
+/// substitution is how a dictation lands on the headset the setting avoids.
 public struct ResolvedInputDevice: Equatable, Sendable {
     public let device: InputDevice
-    /// The pinned device is not connected and ``device`` stands in for it. The
-    /// preference itself is untouched — the choice comes back when the device does.
+    /// ``device`` stands in for a missing pin; the stored preference is untouched.
     public let isSubstitute: Bool
 
     public init(device: InputDevice, isSubstitute: Bool) {

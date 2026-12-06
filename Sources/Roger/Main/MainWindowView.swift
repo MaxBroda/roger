@@ -1,9 +1,9 @@
 import RogerCore
 import SwiftUI
 
-/// The front panel: band switch between log, dictionary and settings on top,
-/// control head below it on the two content tabs.
 struct MainWindowView: View {
+    private static let trafficLightInsetPoints: CGFloat = 82
+
     let app: RogerApp
     @Bindable var navigation: MainWindowNavigation
 
@@ -23,8 +23,6 @@ struct MainWindowView: View {
         .frame(minWidth: 780, minHeight: 540)
     }
 
-    /// The left inset leaves room for the three system buttons — they sit on the
-    /// transparent title bar.
     private var titleBar: some View {
         HStack(spacing: Design.Space.md) {
             Text("Roger · Felddiktiergerät")
@@ -33,15 +31,14 @@ struct MainWindowView: View {
             Spacer()
             IndicatorLight(mode: app.isRecording ? .transmitting : (app.isRunning ? .active : .off))
         }
-        .padding(.leading, 82)
+        .padding(.leading, Self.trafficLightInsetPoints)
         .padding(.trailing, Design.Space.xl)
         .frame(height: 38)
         .background(Design.Palette.titlebar)
         .overlay(alignment: .bottom) { FieldDivider() }
     }
 
-    /// The search field is faded out on the settings tab instead of removed, so
-    /// the row keeps its height and the content below does not shift.
+    /// Faded out, not removed, on settings so the row keeps its height.
     private var tabRow: some View {
         let isSearchable = navigation.tab != .settings
         return HStack(spacing: Design.Space.lg) {

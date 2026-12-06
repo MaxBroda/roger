@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// An indicator lamp — the only lit and the only round shape in the device.
 struct IndicatorLight: View {
     enum Mode {
         case transmitting
@@ -10,11 +9,8 @@ struct IndicatorLight: View {
 
     let mode: Mode
 
-    /// The blink hangs off a branch of its own rather than off a state flag:
-    /// `repeatForever` never ends, and setting the flag back does not end it
-    /// either — SwiftUI merges the next one onto the still-running one, and a
-    /// stack of them costs a frame's work for as long as Roger runs. Leaving the
-    /// branch destroys the view, and the animation dies with it.
+    /// A `repeatForever` animation cannot be stopped by resetting its state; only
+    /// destroying the view ends it, hence the separate branch.
     var body: some View {
         if mode == .transmitting {
             lamp.modifier(Blink())

@@ -1,17 +1,12 @@
+import Carbon.HIToolbox
 import Foundation
 
-/// The push-to-talk key and its hold time. The threshold is the price of using
-/// an ordinary key for PTT: a short press is held back and replayed on release
-/// (see ``HoldKeyMonitor``) — the higher the threshold, the more sluggish the key
-/// feels otherwise.
 public struct HotkeyBinding: Equatable, Sendable {
     /// Virtual key code (Carbon `kVK_*`).
     public let keyCode: UInt16
     public let holdThreshold: Duration
-    /// Mandatory for Esc — otherwise Esc is dead system-wide.
     public let replaysShortPress: Bool
-    /// Must match exactly: with `[]`, Control+Esc is not the Esc binding and
-    /// passes through untouched.
+    /// Must match exactly: with `[]`, Control+Esc is not the Esc binding.
     public let modifiers: HotkeyModifiers
 
     public init(
@@ -26,28 +21,26 @@ public struct HotkeyBinding: Equatable, Sendable {
         self.modifiers = modifiers
     }
 
-    /// Default binding.
     public static let escHold = HotkeyBinding(
-        keyCode: 53,
+        keyCode: UInt16(kVK_Escape),
         holdThreshold: .milliseconds(220),
         replaysShortPress: true
     )
 
-    /// Modifier keys have no job of their own. Every other key does, and Roger
-    /// must not take it away.
+    /// Every key but a modifier has a job of its own that a short press must keep.
     public static func needsReplay(keyCode: UInt16) -> Bool {
         !modifierKeyCodes.contains(keyCode)
     }
 
-    /// Shift, control, option, command (left and right), caps lock and fn.
-    private static let modifierKeyCodes: Set<UInt16> = [54, 55, 56, 57, 58, 59, 60, 61, 62, 63]
+    private static let modifierKeyCodes: Set<UInt16> = Set([
+        kVK_Shift, kVK_RightShift, kVK_Control, kVK_RightControl, kVK_Option, kVK_RightOption,
+        kVK_Command, kVK_RightCommand, kVK_CapsLock, kVK_Function,
+    ].map { UInt16($0) })
 
     public enum UnusableReason {
-        /// Letters and digits are excluded: bind `A` and every `A` waits out the
-        /// hold time afterwards.
+        /// Bind `A` and every typed `A` waits out the hold time.
         case typingKey
-        /// A bare modifier only ever generates `flagsChanged`, never `keyDown`/
-        /// `keyUp` — the events `HoldKeyMonitor` actually watches for.
+        /// A bare modifier only emits `flagsChanged`, never the `keyDown`/`keyUp` the tap watches.
         case modifierOnly
     }
 
@@ -68,13 +61,12 @@ public struct HotkeyBinding: Equatable, Sendable {
             19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35,
             37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 50,
         ]
-        codes.formUnion([36, 48, 49, 51, 52, 76])  // Zeilenschalter, Tab, Leerzeichen, Rückschritt
+        codes.formUnion([36, 48, 49, 51, 52, 76])
         return codes
     }()
 }
 
 public extension Duration {
-    /// As fractional seconds, the way `DispatchSourceTimer` wants it.
     var timeInterval: TimeInterval {
         let (seconds, attoseconds) = components
         return TimeInterval(seconds) + TimeInterval(attoseconds) / 1e18

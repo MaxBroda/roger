@@ -1,8 +1,6 @@
 import Foundation
 
-/// Whether Roger pauses whatever is playing for the duration of a dictation.
-///
-/// `@unchecked Sendable`: `UserDefaults` is thread-safe but not annotated as such.
+// `UserDefaults` is thread-safe but not annotated `Sendable`.
 public struct MusicPausePreference: @unchecked Sendable {
     private static let key = "com.mbr.roger.pausesMusicWhileDictating"
 
@@ -12,8 +10,7 @@ public struct MusicPausePreference: @unchecked Sendable {
         self.defaults = defaults
     }
 
-    /// Off by default: reaching into other apps' playback is not something to
-    /// start doing unasked.
+    /// Off by default: Roger does not reach into other apps' playback unasked.
     public var pausesMusic: Bool {
         defaults.bool(forKey: Self.key)
     }

@@ -2,12 +2,11 @@ import AVFAudio
 import Foundation
 import Speech
 
-/// On-device transcription via the `SpeechAnalyzer` API of macOS 26. The system
-/// fetches the language model itself; ``prepare()`` kicks that off and reserves
-/// the locale so it does not get evicted.
 public actor SpeechAnalyzerTranscriber: Transcribing, LocaleConfigurable, ContextBiasing {
     /// Progress, 0…1.
     public typealias DownloadProgressHandler = @Sendable (Double) -> Void
+
+    private static let downloadProgressPollInterval: Duration = .milliseconds(200)
 
     private let preference: LanguagePreference
     private let catalog: LanguageCatalog
@@ -16,9 +15,7 @@ public actor SpeechAnalyzerTranscriber: Transcribing, LocaleConfigurable, Contex
 
     private var locale: Locale?
     private var contextPhrases: [String] = []
-    /// Cached so the first dictation does not wait for `bestAvailableAudioFormat`
-    /// — that call takes several hundred ms to over a second on the cold path
-    /// and would leave the waveform flat at the start of the recording.
+    /// `bestAvailableAudioFormat` takes up to a second on the cold path.
     private var cachedAudioFormat: AVAudioFormat?
 
     public init(
@@ -42,8 +39,6 @@ public actor SpeechAnalyzerTranscriber: Transcribing, LocaleConfigurable, Contex
             throw RogerError.transcriberUnavailable(locale: "—")
         }
         try await activate(chosen)
-        // Warm the audio-format cache now, so the first dictation does not pay
-        // for the cold-path lookup while the waveform is already on screen.
         _ = await preferredAudioFormat()
     }
 
@@ -61,8 +56,7 @@ public actor SpeechAnalyzerTranscriber: Transcribing, LocaleConfigurable, Contex
             bufferingPolicy: .unbounded
         )
 
-        // Pumps microphone buffers into the analyzer and finishes it when the
-        // recording ends — otherwise `module.results` never ends.
+        // Finishing the analyzer is what ends `module.results`.
         let pump = Task {
             for await chunk in audio {
                 inputContinuation.yield(AnalyzerInput(buffer: chunk.buffer))
@@ -93,9 +87,7 @@ public actor SpeechAnalyzerTranscriber: Transcribing, LocaleConfigurable, Contex
         contextPhrases = phrases
     }
 
-    /// Before `start`, because recognition begins with the first buffer. A failure
-    /// here must not block a dictation — without context it recognises worse, but
-    /// it recognises.
+    /// Before `start`: recognition begins with the first buffer.
     private func applyContext(to analyzer: SpeechAnalyzer) async {
         guard !contextPhrases.isEmpty else { return }
         let context = AnalysisContext()
@@ -127,8 +119,8 @@ public actor SpeechAnalyzerTranscriber: Transcribing, LocaleConfigurable, Contex
             throw RogerError.transcriberUnavailable(locale: candidate.identifier)
         }
 
-        // A second `reserve` for the same locale can fail at the limit of five
-        // reservations and take the whole dictation stack with it.
+        // Reservations are capped at five; a second `reserve` for the same locale
+        // can fail at that cap and take the dictation stack with it.
         if locale == resolved { return }
 
         let module = SpeechTranscriber(locale: resolved, preset: preset)
@@ -136,15 +128,12 @@ public actor SpeechAnalyzerTranscriber: Transcribing, LocaleConfigurable, Contex
             try await download(request)
         }
 
-        // Reservations are capped at five, so release the old one.
         if let previous = locale, previous != resolved {
             await AssetInventory.release(reservedLocale: previous)
         }
         try await AssetInventory.reserve(locale: resolved)
 
         locale = resolved
-        // Different locale means a different module, so the cached format from
-        // the previous one may no longer be the best match.
         cachedAudioFormat = nil
     }
 
@@ -154,12 +143,10 @@ public actor SpeechAnalyzerTranscriber: Transcribing, LocaleConfigurable, Contex
             return
         }
 
-        // Polling instead of KVO: saves keeping an observation token, and progress
-        // only changes visibly every few hundred milliseconds.
         let poller = Task {
             while !Task.isCancelled {
                 onDownloadProgress(request.progress.fractionCompleted)
-                try? await Task.sleep(for: .milliseconds(200))
+                try? await Task.sleep(for: Self.downloadProgressPollInterval)
             }
         }
         defer { poller.cancel() }

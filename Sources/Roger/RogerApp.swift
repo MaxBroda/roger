@@ -3,9 +3,6 @@ import Observation
 import RogerCore
 import os
 
-/// The application service: owns the dictation stack and is what the windows
-/// see. The session knows only ports, the windows only UI — what both need lives
-/// here: available languages, what is loading, what went wrong.
 @MainActor
 @Observable
 public final class RogerApp {
@@ -18,60 +15,41 @@ public final class RogerApp {
 
     private(set) var state: DictationState = .idle
     private(set) var bands = [Float](repeating: 0, count: Design.Spectrum.bandCount)
-    /// What Roger is preparing — loading a model, switching language.
-    private(set) var preparing: String?
+    private(set) var preparationMessage: String?
     private(set) var downloadFraction: Double?
     private(set) var languages: [LanguageChoice] = []
     private(set) var activeLocale: Locale?
     private(set) var hotkey: HotkeyBinding
-    /// The second, LLM-cleanup push-to-talk key — read regardless of whether the
-    /// beta is on, so Settings has a binding to show once it's switched on.
+    /// Read even while LLM cleanup is off, so Settings has a binding to show once it is on.
     private(set) var llmHotkey: HotkeyBinding
     private(set) var llmCleanupEnabled: Bool
     private(set) var toggleShortcut: ToggleShortcut
-    /// Whether the running dictation may be discarded — only a toggle
-    /// recording. Read by the HUD to show its × button.
     private(set) var isCancellable = false
-    /// No Dock icon, no app switcher entry, no window on launch.
     private(set) var isMenuBarOnly: Bool
-    /// Which input device the microphone capture will pin at the next start.
-    /// Mirrors the persisted preference so SwiftUI observes changes.
     private(set) var inputDeviceSelection: InputDeviceSelection
-    /// Whether a dictation silences whatever is playing for its duration.
     private(set) var pausesMusicWhileDictating: Bool
-    /// The typing speed the saved-time readout measures dictation against.
     private(set) var typingSpeed: TypingSpeed
-    /// Start of the week the readout counts. Held as state rather than read from
-    /// the clock on each access: the saving is the one value in the control row
-    /// that goes stale on its own, and an idle Roger changes nothing else at
-    /// midnight on Monday that would redraw the row.
+    /// Stored so the saved-time row redraws when the week turns; nothing else changes then.
     private(set) var currentWeekStart: Date = HistoryStore.weekStart(containing: Date())
-    /// The pinned device Roger dropped at launch because a voice cannot reach
-    /// it. Kept so the settings panel can say what happened instead of showing
-    /// a setting that silently changed itself.
-    private(set) var droppedPinLabel: String?
+    private(set) var droppedUnrecordablePinLabel: String?
 
     let dictionary: DictionaryStore
     let history: HistoryStore
 
-    /// Menu bar and HUD are AppKit and don't observe — they get called.
     var onStateChange: ((DictationState) -> Void)?
     var onSpectrum: (([Float]) -> Void)?
     var onStatusChange: (() -> Void)?
-    /// Only the delegate can switch modes — the activation policy belongs to the
-    /// process, not to this service.
-    var onMenuBarModeChange: (() -> Void)?
+    var requestActivationPolicyRefresh: (() -> Void)?
 
-    /// The menu bar message goes away again — stack failures also belong in the
-    /// system log.
     private static let log = Logger(
         subsystem: Bundle.main.bundleIdentifier ?? "com.mbr.roger",
         category: "dictation"
     )
 
-    /// The usual reason a stack fails to come up is a backend that is briefly
-    /// unavailable — that resolves itself, just not immediately.
     private static let retryDelays: [Duration] = [.seconds(5), .seconds(20), .seconds(60)]
+    private static let weekRolloverPollInterval: Duration = .seconds(3600)
+    private static let failureMessageDuration: Duration = .seconds(6)
+    private static let reinsertActivationDelay: Duration = .milliseconds(120)
 
     private let hotkeyPreference = HotkeyPreference()
     private let llmHotkeyPreference = LLMHotkeyPreference()
@@ -86,20 +64,14 @@ public final class RogerApp {
     private var monitor: HoldKeyMonitor?
     private var llmMonitor: HoldKeyMonitor?
     private var toggleMonitor: ToggleKeyMonitor?
-    /// A hotkey recorder in settings is a local monitor; the toggle tap would
-    /// swallow Control+Esc before it ever got there.
-    private var armedRecorders = 0
+    private var armedRecorderCount = 0
     private var session: DictationSession?
     private var runTask: Task<Void, Never>?
     private var retryTask: Task<Void, Never>?
     private var failureResetTask: Task<Void, Never>?
     private var weekRolloverTask: Task<Void, Never>?
     private var startAttempt = 0
-    /// The app that had focus right before Roger's own window took it — where a
-    /// re-inserted entry belongs. Tracked continuously rather than read once, so
-    /// it survives however many times the user switches between other apps
-    /// before opening Roger.
-    private var lastExternalApplication: NSRunningApplication?
+    private var reinsertTarget: NSRunningApplication?
 
     public init(dictionary: DictionaryStore = DictionaryStore(), history: HistoryStore = HistoryStore()) {
         self.dictionary = dictionary
@@ -118,13 +90,11 @@ public final class RogerApp {
         observeFrontmostApplication()
     }
 
-    /// Hourly rather than one long sleep until Monday: a Mac spends its nights
-    /// asleep, and a `Task.sleep` spanning days does not survive that reliably.
-    /// An hour of lag on a weekly figure is not worth a wake-up of its own.
+    /// Polls: a `Task.sleep` spanning days does not survive system sleep reliably.
     private func observeWeekRollover() {
         weekRolloverTask = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(3600))
+                try? await Task.sleep(for: Self.weekRolloverPollInterval)
                 guard let self, !Task.isCancelled else { return }
                 self.refreshWeek()
             }
@@ -137,27 +107,19 @@ public final class RogerApp {
         currentWeekStart = start
     }
 
-    /// A pin stored before #34 can point at a loopback driver, and Roger would
-    /// record digital silence from it for as long as the pin stands. Dropped on
-    /// read — but only while the device is connected: an absent pin is a
-    /// legitimate wait for a microphone that comes back.
+    /// A loopback pin records digital silence. Dropped only while connected: an absent pin
+    /// may be a microphone that comes back.
     private func dropPinThatCannotRecord() {
         guard case .explicit(let uid) = inputDeviceSelection,
               let pinned = AudioDeviceEnumerator.inputDevices().first(where: { $0.uid == uid }),
               !pinned.canCaptureVoice
         else { return }
         Self.log.info("Pinned input device \(pinned.name, privacy: .public) cannot capture a voice — falling back to the built-in microphone.")
-        droppedPinLabel = pinned.name
+        droppedUnrecordablePinLabel = pinned.name
         inputDevicePreference.store(.builtIn)
         inputDeviceSelection = .builtIn
     }
 
-    /// After sleep the CGEvent tap is often gone and the session died with it —
-    /// the retry ceiling had usually run out by then, so the menu bar item stayed
-    /// but the hotkey did nothing. Wake resets the count and tries once more.
-    ///
-    /// No teardown: `RogerApp` lives for the whole process, so the observer is
-    /// released when the process exits.
     private func observeWake() {
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification,
@@ -168,9 +130,6 @@ public final class RogerApp {
         }
     }
 
-    /// Roger activating itself (to show a window) fires this exactly like any
-    /// other app would — the filter below is what keeps it from overwriting the
-    /// target with itself.
     private func observeFrontmostApplication() {
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification,
@@ -180,21 +139,17 @@ public final class RogerApp {
             guard let application = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
                   application.processIdentifier != ProcessInfo.processInfo.processIdentifier
             else { return }
-            Task { @MainActor [weak self] in self?.lastExternalApplication = application }
+            Task { @MainActor [weak self] in self?.reinsertTarget = application }
         }
     }
 
     private func handleWake() {
         Self.log.info("System woke — checking dictation stack.")
-        // A Mac asleep from Friday to Monday skips every hourly tick above.
         refreshWeek()
-        // Retry budget starts fresh: whatever failed before sleep does not count
-        // against the post-wake attempt.
-        startAttempt = 0
+        resetRetryBudget()
         retryTask?.cancel()
         retryTask = nil
-        // Only rebuild if the stack is actually down. A live session survives
-        // sleep just fine — rebuilding would kill an active recording.
+        // Rebuilding a live session would kill a recording in progress.
         if session == nil {
             startDictationStack()
         }
@@ -202,12 +157,11 @@ public final class RogerApp {
 
     var isRunning: Bool { session != nil }
 
-    /// Only once permissions are in place — the event tap would fail otherwise.
+    /// Requires the permissions; the event tap fails without them.
     func startDictationStack() {
         guard session == nil else { return }
         retryTask?.cancel()
         retryTask = nil
-        // A new attempt does not start in the failed state.
         if case .failed = state { apply(.idle) }
 
         let transcriber = SpeechAnalyzerTranscriber(
@@ -221,13 +175,11 @@ public final class RogerApp {
         let monitor = HoldKeyMonitor(binding: hotkey)
         self.monitor = monitor
 
-        // A second tap and state machine only while the beta is on — off by
-        // default, so most launches never pay for it.
         let llmMonitor = llmCleanupEnabled ? HoldKeyMonitor(binding: llmHotkey) : nil
         self.llmMonitor = llmMonitor
 
         let toggleMonitor = ToggleKeyMonitor(shortcut: toggleShortcut)
-        toggleMonitor.setSuspended(armedRecorders > 0)
+        toggleMonitor.setSuspended(isRecorderArmed)
         self.toggleMonitor = toggleMonitor
 
         let media = MediaRemotePlayback(preference: musicPausePreference)
@@ -259,8 +211,6 @@ public final class RogerApp {
         }
         self.session = session
 
-        // Terms go to recognition at launch and after every change, including one
-        // made to the file from outside.
         dictionary.onChange = { [weak self] dictionary in
             self?.pushContext(dictionary)
         }
@@ -273,8 +223,7 @@ public final class RogerApp {
                 try await transcriber.prepare()
                 self?.finishPreparing()
                 await self?.refreshLanguages()
-                // Once the stack is up, the next failure counts from zero again.
-                self?.startAttempt = 0
+                self?.resetRetryBudget()
                 try await session.run()
             } catch {
                 self?.handleStackFailure(error)
@@ -289,8 +238,6 @@ public final class RogerApp {
         session?.shutdown()
     }
 
-    /// Tear down, report, retry: if `.failed` stayed, the event tap would be gone
-    /// with it — bubble stuck, key dead, only a relaunch helps.
     private func handleStackFailure(_ error: any Error) {
         Self.log.error("Diktatstapel gescheitert: \(error.localizedDescription, privacy: .public)")
         teardownStack()
@@ -314,7 +261,6 @@ public final class RogerApp {
     private func scheduleRetry() {
         retryTask?.cancel()
         retryTask = nil
-        // Three failures mean it is not about timing.
         guard startAttempt < Self.retryDelays.count else {
             Self.log.error("Diktatstapel bleibt aus — kein weiterer Versuch.")
             return
@@ -328,6 +274,10 @@ public final class RogerApp {
         }
     }
 
+    private func resetRetryBudget() {
+        startAttempt = 0
+    }
+
     var canRecord: Bool { session != nil && state == .idle }
     var isRecording: Bool { state == .recording }
 
@@ -339,21 +289,15 @@ public final class RogerApp {
         session?.stopDictation()
     }
 
-    /// Pushes a past entry again through the same clipboard-and-paste route a
-    /// live dictation uses — the wrong-focus case in the history needs a way
-    /// back in that isn't "copy, then paste by hand".
-    ///
-    /// The button lives in Roger's own main window, so Roger is frontmost the
-    /// moment this runs — reactivating the app that had focus before is what
-    /// makes the paste land there instead of just sitting on the clipboard
-    /// (`PasteboardInjector` skips the paste entirely while Roger is frontmost).
+    /// ⌘V lands only in the frontmost app, and Roger is frontmost here, so the
+    /// previous app is reactivated first.
     func reinsert(_ record: DictationRecord) {
         guard let transcript = Transcript(record.text) else { return }
-        let target = lastExternalApplication
+        let target = reinsertTarget
         Task {
             if let target, !target.isTerminated {
                 target.activate()
-                try? await Task.sleep(for: .milliseconds(120))
+                try? await Task.sleep(for: Self.reinsertActivationDelay)
             }
             try? await PasteboardInjector().inject(transcript)
         }
@@ -410,11 +354,12 @@ public final class RogerApp {
         onStatusChange?()
     }
 
-    var isRecorderArmed: Bool { armedRecorders > 0 }
+    var isRecorderArmed: Bool { armedRecorderCount > 0 }
 
+    /// Suspends the toggle tap, which would otherwise swallow the chord before the recorder sees it.
     func setRecorderArmed(_ armed: Bool) {
-        armedRecorders = max(0, armedRecorders + (armed ? 1 : -1))
-        toggleMonitor?.setSuspended(armedRecorders > 0)
+        armedRecorderCount = max(0, armedRecorderCount + (armed ? 1 : -1))
+        toggleMonitor?.setSuspended(isRecorderArmed)
     }
 
     func cancelDictation() {
@@ -429,9 +374,7 @@ public final class RogerApp {
         onStatusChange?()
     }
 
-    /// Wires or unwires the second hotkey and its LLM formatter. `DictationSession`
-    /// takes both at construction, so toggling restacks — a brief "Lade
-    /// Sprachmodell …" reload, acceptable for a setting nobody flips often.
+    /// Restarts the stack: `DictationSession` takes the LLM hotkey and formatter at construction.
     func setLLMCleanupEnabled(_ enabled: Bool) {
         guard enabled != llmCleanupEnabled else { return }
         llmCleanupPreference.store(enabled)
@@ -445,18 +388,13 @@ public final class RogerApp {
         guard isMenuBarOnly != self.isMenuBarOnly else { return }
         menuBarModePreference.store(isMenuBarOnly)
         self.isMenuBarOnly = isMenuBarOnly
-        onMenuBarModeChange?()
+        requestActivationPolicyRefresh?()
     }
 
-    /// Read fresh rather than cached: `SMAppService`'s registration can change
-    /// from outside Roger too (System Settings → General → Login Items), the
-    /// same reason ``availableInputDevices()`` below isn't cached either.
+    /// Not cached: the registration can also change in System Settings.
     var launchesAtLogin: Bool { loginItemPreference.isEnabled }
 
-    /// Under ad-hoc signing `SMAppService` detaches the registration on every
-    /// rebuild — the toggle will look flaky until Roger has a Developer ID (#8).
-    /// Reported through the log rather than surfaced to the user: there is no
-    /// action they could take about their own build's signature.
+    /// Under ad-hoc signing `SMAppService` detaches the registration on every rebuild.
     func setLaunchesAtLogin(_ enabled: Bool) {
         guard enabled != launchesAtLogin else { return }
         do {
@@ -467,34 +405,23 @@ public final class RogerApp {
         onStatusChange?()
     }
 
-    /// The user's persisted input-device choice. `MicrophoneCapture` re-reads
-    /// this at the start of every dictation, so a change here takes effect on
-    /// the next press — no stack restart needed.
-    /// `label` is what to call a pinned device while it is disconnected — the
-    /// UID alone tells the user nothing about which device they picked.
+    /// Takes effect on the next press; `label` names a pinned device while it is disconnected.
     func selectInputDevice(_ selection: InputDeviceSelection, label: String? = nil) {
         guard selection != inputDeviceSelection else { return }
         inputDevicePreference.store(selection, label: label)
         inputDeviceSelection = selection
-        droppedPinLabel = nil
+        droppedUnrecordablePinLabel = nil
         onStatusChange?()
     }
 
-    /// Read fresh at the start of every dictation, so switching this takes
-    /// effect on the next press — like the input device above.
+    /// Takes effect on the next press.
     func setPausesMusicWhileDictating(_ pausesMusic: Bool) {
         guard pausesMusic != pausesMusicWhileDictating else { return }
         musicPausePreference.store(pausesMusic)
         pausesMusicWhileDictating = pausesMusic
     }
 
-    /// What dictating has saved over typing this week, at the configured speed.
-    /// Derived rather than stored: a speed changed today has to apply to the
-    /// entries already in the week, not only to the next one.
-    ///
-    /// Reading `currentWeekStart` is what makes the row redraw when the week
-    /// turns — it is also a point inside the week being asked about, so it
-    /// doubles as the reference date.
+    /// Reads `currentWeekStart` so observers redraw when the week turns.
     var timeSavedThisWeek: SavedTime {
         history.timeSavedThisWeek(typingAt: typingSpeed, now: currentWeekStart)
     }
@@ -505,39 +432,28 @@ public final class RogerApp {
         typingSpeed = speed
     }
 
-    /// Every input device a voice can reach. Read on demand from CoreAudio; the
-    /// settings view calls this every time it opens. Loopback drivers are left
-    /// out rather than offered and then punished — see ``InputDevice/canCaptureVoice``.
-    func availableInputDevices() -> [InputDevice] {
+    func voiceCapableInputDevices() -> [InputDevice] {
         AudioDeviceEnumerator.dictationDevices()
     }
 
-    /// What the next dictation will record from — including the substitute when
-    /// the pinned device is not connected. Same code path the microphone uses,
-    /// so the settings panel cannot claim something else.
+    /// Includes the substitute for a disconnected pin, resolved as the microphone does.
     func resolvedInputDevice() -> ResolvedInputDevice? {
         AudioDeviceEnumerator.resolve(inputDeviceSelection)
     }
 
-    /// The name a pinned device had when it was chosen, for the case that counts:
-    /// saying which device is missing.
     var pinnedInputDeviceLabel: String? {
         inputDevicePreference.pinnedLabel
     }
 
-    /// What macOS records from by default. A Bluetooth headset here costs
-    /// playback quality as soon as *any* program opens it — worth saying, since
-    /// the setting is not Roger's and the effect looks like Roger's.
     func systemDefaultInputDevice() -> InputDevice? {
         AudioDeviceEnumerator.systemDefaultInputDevice()
     }
 
-    /// One line, the same everywhere: menu bar, title bar, status field.
     var statusLine: String {
         if let downloadFraction {
             return "Lade Sprachmodell \(Int(downloadFraction * 100)) %"
         }
-        if let preparing { return preparing }
+        if let preparationMessage { return preparationMessage }
         switch state {
         case .idle: return session == nil ? "Einrichtung nicht abgeschlossen" : "Bereit"
         case .recording: return "Aufnahme läuft"
@@ -548,8 +464,7 @@ public final class RogerApp {
     }
 
     private func apply(_ newState: DictationState) {
-        // A real state ends any preparing message — otherwise a stale "loading
-        // 100 %" that overtook the completion would stay up.
+        // A late download callback could otherwise leave "100 %" standing after the state moved on.
         if newState != .idle { finishPreparing() }
         state = newState
         onStateChange?(newState)
@@ -557,15 +472,12 @@ public final class RogerApp {
         armFailureReset()
     }
 
-    /// `.failed` is a message, not a state to stay in — staying would leave key
-    /// and button dead until relaunch. Only while the stack is up: once torn down,
-    /// the failure is the truth and stays.
     private func armFailureReset() {
         failureResetTask?.cancel()
         failureResetTask = nil
         guard case .failed = state, session != nil else { return }
         failureResetTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(6))
+            try? await Task.sleep(for: Self.failureMessageDuration)
             guard let self, !Task.isCancelled, case .failed = self.state else { return }
             self.apply(.idle)
         }
@@ -578,20 +490,20 @@ public final class RogerApp {
     }
 
     private func beginPreparing(_ label: String) {
-        preparing = label
+        preparationMessage = label
         downloadFraction = nil
         onStatusChange?()
     }
 
     private func finishPreparing() {
-        guard preparing != nil || downloadFraction != nil else { return }
-        preparing = nil
+        guard preparationMessage != nil || downloadFraction != nil else { return }
+        preparationMessage = nil
         downloadFraction = nil
         onStatusChange?()
     }
 
     private func reportDownload(_ fraction: Double) {
-        guard preparing != nil else { return }
+        guard preparationMessage != nil else { return }
         downloadFraction = fraction
         onStatusChange?()
     }

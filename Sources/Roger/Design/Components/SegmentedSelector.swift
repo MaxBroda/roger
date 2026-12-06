@@ -1,19 +1,16 @@
 import SwiftUI
 
-/// A band switch, not a tab bar: the active position sits lower and glows amber.
 struct SegmentedSelector<Value: Hashable>: View {
     let options: [(value: Value, label: String)]
     @Binding var selection: Value
-    /// Set when the switch is one area of the main window's Tab order; the
-    /// labels serve as option ids.
+    /// The labels serve as keyboard option ids, so they must be unique.
     var keyboardArea: FocusArea?
 
     var body: some View {
         HStack(spacing: 0) {
             ForEach(Array(options.enumerated()), id: \.offset) { index, option in
                 segment(option)
-                    // An overlay, not its own view: a `Rectangle` without height
-                    // would stretch the switch to the full remaining height.
+                    // A `Rectangle` without a height as a sibling would stretch the switch vertically.
                     .overlay(alignment: .leading) {
                         if index > 0 {
                             Rectangle()

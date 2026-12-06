@@ -40,7 +40,6 @@ final class OnboardingWindow: NSObject, NSWindowDelegate {
         window.title = "Roger einrichten"
         window.titlebarAppearsTransparent = true
         window.isReleasedWhenClosed = false
-        // This window follows the system, not Roger's housing — see ``OnboardingView``.
         window.contentView = hostingView
         window.delegate = self
         window.setContentSize(hostingView.fittingSize)

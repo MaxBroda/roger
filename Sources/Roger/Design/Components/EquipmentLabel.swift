@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// A stencilled label: small, tracked, uppercase. It names a surface —
-/// `SIGNAL LEVEL`, not "this is where you see the level".
 struct EquipmentLabel: View {
     let text: String
     var color: Color = Design.Palette.textSecondary
@@ -18,7 +16,6 @@ struct EquipmentLabel: View {
     }
 }
 
-/// A value that changes at runtime. Amber, like every live reading here.
 struct Readout: View {
     let value: String
     let caption: String

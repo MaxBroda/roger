@@ -1,10 +1,6 @@
 import FoundationModels
 
-/// Prose cleanup via Apple's on-device Foundation Models framework — punctuation,
-/// paragraphs, filler words and self-corrections. Degrades to a pass-through
-/// whenever Apple Intelligence isn't usable: never blocks a dictation on a model
-/// that might not be there, same posture as `SpeechTranscriber.isAvailable`
-/// elsewhere in Roger.
+/// Returns the transcript unchanged when Apple Intelligence is unavailable or generation fails.
 public struct FoundationModelsFormatter: TextFormatting {
     public init() {}
 
@@ -21,8 +17,6 @@ public struct FoundationModelsFormatter: TextFormatting {
             }
             return FormattingResult(transcript: cleaned)
         } catch {
-            // A generation failure degrades to the untouched transcript — losing
-            // the dictation to an LLM hiccup would be worse than skipping cleanup.
             return FormattingResult(transcript: transcript)
         }
     }

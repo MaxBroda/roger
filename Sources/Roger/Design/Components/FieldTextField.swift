@@ -1,13 +1,10 @@
 import SwiftUI
 
-/// A recessed text field: `TextField` brings a light rounded well on macOS,
-/// switched off (`.plain`) and replaced by the surface used everywhere else.
 struct FieldTextField: View {
     let placeholder: String
     @Binding var text: String
     var symbol: String?
     var onSubmit: (() -> Void)?
-    /// Its stop in the main window's Tab order, if it has one.
     var area: FocusArea?
 
     @FocusState private var isFocused: Bool
@@ -69,7 +66,6 @@ struct FieldTextField: View {
     }
 }
 
-/// A checkbox without system chrome: a box that is filled or not.
 struct FieldCheckbox: View {
     @Binding var isOn: Bool
     var label: String?

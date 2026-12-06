@@ -1,15 +1,6 @@
-// `CGEvent` is not Sendable, even though the tap callback runs on one thread.
 @preconcurrency import CoreGraphics
 import Foundation
 
-/// Watches the toggle shortcut and, while a toggle recording runs, the cancel
-/// key. Its own tap next to the hold keys' taps: the rules differ (no hold time,
-/// no replay), and while it is armed the hold monitors are suspended, so the
-/// order in which macOS runs the taps does not matter.
-///
-/// `@unchecked Sendable` for the same reason as ``HoldKeyMonitor``: all state is
-/// touched on the main thread, but the tap callback must not go through the
-/// concurrency runtime.
 public final class ToggleKeyMonitor: ToggleKeyMonitoring, @unchecked Sendable {
     private var machine: ToggleKeyStateMachine
 

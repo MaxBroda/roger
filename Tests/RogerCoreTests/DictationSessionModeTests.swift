@@ -4,16 +4,8 @@ import Testing
 
 @testable import RogerCore
 
-/// The second hotkey shares one `DictationSession` with the first instead of
-/// getting its own (see the LLM-cleanup-hotkey plan) — the guard that makes
-/// that safe is `state`/`activeMode`, not a second state machine. These pin
-/// down the two ways that guard could quietly fail: the other key starting a
-/// second recording, or the other key's release cutting the running one off.
 @MainActor
 struct DictationSessionModeTests {
-    /// `send` before `run()` has called `start()` would drop the event on the
-    /// floor (`continuation` still `nil`) — `waitUntilStarted()` closes that race
-    /// instead of papering over it with a sleep.
     private final class FakeHotkey: ToggleKeyMonitoring, @unchecked Sendable {
         private var continuation: AsyncStream<HotkeyEvent>.Continuation?
         private var hasStarted = false
@@ -55,9 +47,7 @@ struct DictationSessionModeTests {
         func stop() {}
     }
 
-    /// A microphone that keeps delivering until `stop()` — the toggle tests need
-    /// a recording that only ends when the session ends it.
-    private final class HoldingAudio: AudioCapturing, @unchecked Sendable {
+    private final class AudioUntilStopped: AudioCapturing, @unchecked Sendable {
         private var continuation: AsyncStream<AudioChunk>.Continuation?
 
         func start(outputFormat: AVAudioFormat) throws -> AsyncStream<AudioChunk> {
@@ -72,10 +62,8 @@ struct DictationSessionModeTests {
         }
     }
 
-    /// The first `start()` takes a while, like a capture device that needs
-    /// seconds to open. A bounded sleep, not a semaphore: `start()` runs on the
-    /// cooperative pool, and a thread held there indefinitely starves every
-    /// other test on a runner with few cores.
+    // Bounded sleep, not a semaphore: the synchronous `start()` holds a
+    // cooperative-pool thread, and an unbounded wait starves other tests.
     private final class SlowStartAudio: AudioCapturing, @unchecked Sendable {
         private let lock = NSLock()
         private var continuation: AsyncStream<AudioChunk>.Continuation?
@@ -108,9 +96,7 @@ struct DictationSessionModeTests {
         }
     }
 
-    /// Blocks `transcribe` until the test opens the gate — the window in which
-    /// the cross-key guard has to hold.
-    private actor Gate {
+    private actor TranscriptionGate {
         private var isOpen = false
         private var continuation: CheckedContinuation<Void, Never>?
 
@@ -127,7 +113,7 @@ struct DictationSessionModeTests {
     }
 
     private struct FakeTranscriber: Transcribing {
-        let gate: Gate
+        let gate: TranscriptionGate
         let text: String
         func prepare() async throws {}
         func preferredAudioFormat() async -> AVAudioFormat? { nil }
@@ -172,7 +158,7 @@ struct DictationSessionModeTests {
         let primaryHotkey = FakeHotkey()
         let secondaryHotkey = FakeHotkey()
         let injector = FakeInjector()
-        let gate = Gate()
+        let gate = TranscriptionGate()
 
         let session = DictationSession(
             hotkey: primaryHotkey,
@@ -194,13 +180,10 @@ struct DictationSessionModeTests {
         secondaryHotkey.send(.pressBegan)
         await waitUntil { session.state == .recording }
 
-        // A press of the *other* key while this one is recording must be a
-        // no-op — not a second dictation racing the same microphone.
         primaryHotkey.send(.pressBegan)
         try await Task.sleep(for: .milliseconds(20))
         #expect(session.state == .recording)
 
-        // Releasing that other key must not cut the running one off either.
         primaryHotkey.send(.pressEnded)
         try await Task.sleep(for: .milliseconds(20))
         #expect(session.state == .recording)
@@ -216,7 +199,7 @@ struct DictationSessionModeTests {
         let primaryHotkey = FakeHotkey()
         let secondaryHotkey = FakeHotkey()
         let injector = FakeInjector()
-        let gate = Gate()
+        let gate = TranscriptionGate()
         await gate.open()
 
         let session = DictationSession(
@@ -235,15 +218,11 @@ struct DictationSessionModeTests {
         defer { runTask.cancel() }
         await primaryHotkey.waitUntilStarted()
 
-        // The gate is already open, so this dictation runs to completion on its
-        // own — no need to time a `.pressEnded` against it, unlike the other test.
         primaryHotkey.send(.pressBegan)
         await waitUntil { injector.injected.count == 1 }
 
         #expect(injector.injected == ["STD:hallo welt"])
     }
-
-    // MARK: - Toggle recording
 
     @MainActor
     private final class Rig {
@@ -251,12 +230,12 @@ struct DictationSessionModeTests {
         let llm = FakeHotkey()
         let toggle = FakeHotkey()
         let injector = FakeInjector()
-        let gate = Gate()
+        let gate = TranscriptionGate()
         let session: DictationSession
         private(set) var completedCount = 0
         private var runTask: Task<Void, Never>?
 
-        init(limits: DictationLimits, audio: any AudioCapturing = HoldingAudio()) {
+        init(limits: DictationLimits, audio: any AudioCapturing = AudioUntilStopped()) {
             session = DictationSession(
                 hotkey: hold,
                 llmHotkey: llm,
@@ -361,8 +340,6 @@ struct DictationSessionModeTests {
 
         rig.toggle.send(.pressBegan)
         await waitUntil { rig.session.state == .recording }
-        // The hold keys stand down before Esc can arrive: the cancelling press
-        // cannot also start a push-to-talk recording.
         #expect(rig.hold.isSuspended)
         #expect(rig.llm.isSuspended)
         #expect(rig.toggle.isCancelArmed)
@@ -409,7 +386,7 @@ struct DictationSessionModeTests {
         rig.toggle.send(.pressBegan)
         await waitUntil { rig.session.state == .recording }
 
-        // Both starts back: only then could the old dictation's late close hit.
+        // Wait for both starts: only then could the cancelled dictation's late close hit.
         await waitUntil { audio.finishedStartCount == 2 }
         try await Task.sleep(for: .milliseconds(30))
         #expect(audio.isRunning)
@@ -446,8 +423,6 @@ struct DictationSessionModeTests {
         rig.session.stopDictation()
         await waitUntil { rig.injector.injected.count == 1 }
     }
-
-    // MARK: - Limits
 
     @Test func toggleAufnahmeÜberlebtDasAufnahmeLimit() async throws {
         let rig = await makeRig(limits: .init(recording: .milliseconds(40), finishing: .seconds(1)))

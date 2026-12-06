@@ -2,10 +2,6 @@ import Testing
 
 @testable import RogerCore
 
-/// The promise of the microphone setting is a negative one: no dictation on a
-/// Bluetooth microphone unless it was asked for. That promise broke silently
-/// once, because an absent pinned device fell back to the system default — which
-/// with a headset connected *is* the headset.
 struct InputDeviceResolutionTests {
     private let builtIn = InputDevice(
         uid: "BuiltInMicrophoneDevice", name: "MacBook Pro Microphone",
@@ -19,9 +15,7 @@ struct InputDeviceResolutionTests {
         uid: "2E59DA8F-B490", name: "iPhone Microphone",
         transport: .continuity, audioDeviceID: 3
     )
-    /// The one that cost an afternoon: pinned, connected, opens fine, delivers
-    /// nothing but digital silence.
-    private let loopback = InputDevice(
+    private let silentLoopback = InputDevice(
         uid: "MSLoopbackDriverDevice_UID", name: "Microsoft Teams Audio",
         transport: .virtual, audioDeviceID: 4
     )
@@ -90,8 +84,6 @@ struct InputDeviceResolutionTests {
         #expect(resolved?.isSubstitute == false)
     }
 
-    /// A Mac without an internal microphone is not a lost setting — nothing was
-    /// pinned, so the system default is the honest answer, not a substitution.
     @Test func istKeinErsatzWennGarKeinEingebautesMikrofonExistiert() {
         let resolved = AudioDeviceEnumerator.resolve(
             .builtIn,
@@ -110,9 +102,9 @@ struct InputDeviceResolutionTests {
 
     @Test func weichtVomGepinntenLoopbackGeraetAufsEingebauteAus() {
         let resolved = AudioDeviceEnumerator.resolve(
-            .explicit(uid: loopback.uid),
-            available: [builtIn, loopback],
-            systemDefault: loopback
+            .explicit(uid: silentLoopback.uid),
+            available: [builtIn, silentLoopback],
+            systemDefault: silentLoopback
         )
         #expect(resolved?.device == builtIn)
         #expect(resolved?.isSubstitute == true)
@@ -121,8 +113,8 @@ struct InputDeviceResolutionTests {
     @Test func nimmtNichtUeberDenLoopbackSystemStandardAuf() {
         let resolved = AudioDeviceEnumerator.resolve(
             .automatic,
-            available: [builtIn, loopback],
-            systemDefault: loopback
+            available: [builtIn, silentLoopback],
+            systemDefault: silentLoopback
         )
         #expect(resolved?.device == builtIn)
         #expect(resolved?.isSubstitute == true)
@@ -131,8 +123,8 @@ struct InputDeviceResolutionTests {
     @Test func weichtBeiAutomatischOhneEingebautesVomLoopbackAufExternesMikroAus() {
         let resolved = AudioDeviceEnumerator.resolve(
             .automatic,
-            available: [loopback, headset],
-            systemDefault: loopback
+            available: [silentLoopback, headset],
+            systemDefault: silentLoopback
         )
         #expect(resolved?.device == headset)
         #expect(resolved?.isSubstitute == true)
@@ -149,7 +141,7 @@ struct InputDeviceResolutionTests {
     }
 
     @Test func bietetLoopbackGeraeteNichtZurAuswahlAn() {
-        #expect(loopback.canCaptureVoice == false)
+        #expect(silentLoopback.canCaptureVoice == false)
         #expect(builtIn.canCaptureVoice)
         #expect(headset.canCaptureVoice)
         #expect(iPhone.canCaptureVoice)

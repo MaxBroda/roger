@@ -1,9 +1,7 @@
 import Foundation
 
-/// Remembers the dictation language across launches. An explicit choice, because
-/// `Locale.current` is the interface language, not the spoken one.
-///
-/// `@unchecked Sendable`: `UserDefaults` is thread-safe but not annotated as such.
+/// The spoken language, stored because `Locale.current` is only the interface language.
+// `UserDefaults` is thread-safe but not annotated `Sendable`.
 public struct LanguagePreference: @unchecked Sendable {
     private static let key = "com.mbr.roger.dictationLocale"
 
@@ -21,9 +19,8 @@ public struct LanguagePreference: @unchecked Sendable {
         defaults.set(locale.identifier, forKey: Self.key)
     }
 
-    /// On first launch, the first system language the backend speaks.
-    /// `Locale.preferredLanguages` rather than `Locale.current`: the latter falls
-    /// back to English in a bundle without localisations.
+    /// Without a stored choice, the first system language the backend speaks.
+    /// `Locale.current` would fall back to English in a bundle without localisations.
     public func resolve(against supported: [Locale]) -> Locale? {
         if let stored, supported.contains(where: { $0.matches(stored) }) {
             return stored
@@ -47,7 +44,6 @@ extension Locale {
         return lhs == rhs
     }
 
-    /// In the language itself — "Deutsch (Deutschland)", not "German (Germany)".
     public var nativeDisplayName: String {
         localizedString(forIdentifier: identifier) ?? identifier
     }

@@ -37,15 +37,12 @@ struct TypingSpeedTests {
 
 struct SavedTimeTests {
     @Test(arguments: [
-        // 90 words at 40 WPM cost 135 s of typing; 30 s of speech saves 105.
         (90, 30.0, 40, 105.0),
-        // Speaking slower than typing saves nothing rather than losing time.
         (10, 60.0, 40, 0.0),
         (0, 0.0, 40, 0.0),
-        // The same words save less against a faster typist.
         (90, 30.0, 60, 60.0),
     ])
-    func istTippzeitMinusSprechzeit(
+    func istTippzeitMinusSprechzeitAberNieNegativ(
         words: Int,
         spokenSeconds: TimeInterval,
         wordsPerMinute: Int,
@@ -72,8 +69,6 @@ struct SavedTimeTests {
         (86_400.0, "24:00h"),
     ])
     func liestSichAlsMinutenBisZurVollenStunde(seconds: TimeInterval, expected: String) {
-        // Built through the initialiser rather than by hand, so the label is
-        // tested on values the formula can actually produce.
         let saved = SavedTime(words: 0, spokenSeconds: -seconds, typingAt: .default)
         #expect(saved.label == expected)
     }

@@ -2,20 +2,16 @@ import AppKit
 import RogerCore
 import SwiftUI
 
-/// Records a key. Once armed it swallows every keystroke, or the Esc someone is
-/// about to bind would close the window. A *local* monitor: it only applies
-/// while Roger is frontmost.
+/// Swallows every key while armed, or the Esc being bound would close the window.
 struct HotkeyRecorder: View {
     let label: String
-    /// The other hotkey's key code, if one exists — both monitors would
-    /// otherwise race over the same physical key press.
+    /// The other hotkey's key code; both monitors would race over the same key press.
     var excludedKeyCode: UInt16?
     /// For the toggle shortcut: a chord with at least one modifier, any
     /// non-modifier key. Without it: a bare key, no typing keys.
     var requiresModifier = false
     var onArmedChange: ((Bool) -> Void)?
-    /// Its "Ändern" option in the settings panel; Enter on it arms the recorder.
-    var keyboardID: String?
+    var armingOptionID: String?
     let onCapture: (UInt16, HotkeyModifiers) -> Void
 
     @State private var isArmed = false
@@ -60,7 +56,7 @@ struct HotkeyRecorder: View {
         }
         .onDisappear(perform: disarm)
         .onChange(of: navigation?.recorderArmRequest) { _, request in
-            guard let keyboardID, request == keyboardID else { return }
+            guard let armingOptionID, request == armingOptionID else { return }
             navigation?.recorderArmRequest = nil
             if !isArmed { arm() }
         }
@@ -71,8 +67,7 @@ struct HotkeyRecorder: View {
         isArmed = true
         onArmedChange?(true)
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { event in
-            // ⌘1 to ⌘3 switch tabs: they disarm and go on to the menu. As a
-            // global toggle shortcut they would take the chord from every app.
+            // ⌘1 to ⌘3 disarm and go on to the menu instead of becoming a global shortcut.
             if Self.isTabShortcut(event) {
                 MainActor.assumeIsolated { disarm() }
                 return event

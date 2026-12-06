@@ -1,15 +1,11 @@
 public enum HotkeyEvent: Equatable, Sendable {
     case pressBegan
     case pressEnded
-    /// Discard the running dictation without injecting.
     case cancelRequested
 }
 
-/// Watches the push-to-talk key.
-///
-/// Deliberately *not* `@MainActor`: the tap callback is plain C without a Swift
-/// task underneath, and jumping into an actor-isolated method crashed Roger
-/// reproducibly. Implementations keep their state on the main thread themselves.
+/// Not `@MainActor`: the tap callback is plain C with no Swift task underneath, and
+/// calling an actor-isolated method from it crashes. Implementations stay on main themselves.
 public protocol HotkeyMonitoring: AnyObject, Sendable {
     func start() throws -> AsyncStream<HotkeyEvent>
     func stop()

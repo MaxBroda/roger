@@ -2,8 +2,6 @@ import Observation
 import RogerCore
 import SwiftUI
 
-/// Drives the setup window: polls permission state, triggers the system prompts
-/// and knows when a relaunch is due.
 @MainActor
 @Observable
 final class OnboardingModel {
@@ -43,10 +41,11 @@ final class OnboardingModel {
     }
 
     private(set) var snapshot = Permissions.snapshot()
-    /// True once a permission was granted during this session.
+    /// Set once a permission is granted while Roger runs.
     private(set) var needsRelaunch = false
 
     private var pollTask: Task<Void, Never>?
+    private static let permissionPollInterval: Duration = .milliseconds(700)
 
     func status(of requirement: Requirement) -> PermissionStatus {
         switch requirement {
@@ -55,14 +54,13 @@ final class OnboardingModel {
         }
     }
 
-    /// System Settings does not report a toggle being flipped — so poll while the
-    /// window is open.
+    /// macOS sends no notification when a permission changes in System Settings.
     func startPolling() {
         pollTask?.cancel()
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
                 self?.refresh()
-                try? await Task.sleep(for: .milliseconds(700))
+                try? await Task.sleep(for: Self.permissionPollInterval)
             }
         }
     }
@@ -75,8 +73,7 @@ final class OnboardingModel {
     func refresh() {
         let latest = Permissions.snapshot()
         guard latest != snapshot else { return }
-        // Only if something was *added*: the event tap already exists and will not
-        // see newly permitted keyboard events.
+        // A running event tap does not pick up a newly granted permission.
         if !snapshot.isComplete, latest.isComplete || gainedSomething(from: snapshot, to: latest) {
             needsRelaunch = true
         }
@@ -88,8 +85,7 @@ final class OnboardingModel {
         case .notDetermined:
             prompt(requirement)
         case .denied, .granted:
-            // Once answered, macOS shows no dialog again — only System Settings
-            // is left.
+            // macOS asks only once; after that only System Settings can change it.
             Permissions.openSettings(for: requirement.settingsPane)
         }
     }
@@ -104,7 +100,7 @@ final class OnboardingModel {
         }
     }
 
-    /// Relaunches Roger — the new instance comes up before this one goes away.
+    /// The new instance starts before this one terminates.
     func relaunch() {
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.createsNewApplicationInstance = true

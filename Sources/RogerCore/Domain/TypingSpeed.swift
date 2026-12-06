@@ -1,17 +1,12 @@
 import Foundation
 
-/// A typing speed in words per minute — the yardstick the saved-time readout
-/// measures dictation against.
 public struct TypingSpeed: Equatable, Sendable {
-    /// The band the setting offers. Clamped rather than rejected: the value also
-    /// comes back from `UserDefaults`, where anything may have been written, and
-    /// a speed of zero would send the division to infinity.
+    /// Clamped, not rejected: values come back from `UserDefaults`, and zero would divide by zero.
     public static let range = 20...200
 
     public static let `default` = TypingSpeed(wordsPerMinute: 40)
 
-    /// How fast speech runs. Not a setting — it stands in for the speech time of
-    /// dictations recorded before Roger measured it.
+    /// Estimated speech rate for history entries recorded without a duration.
     public static let spoken = TypingSpeed(wordsPerMinute: 130)
 
     public let wordsPerMinute: Int

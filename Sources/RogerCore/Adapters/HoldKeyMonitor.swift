@@ -2,31 +2,18 @@
 @preconcurrency import CoreGraphics
 import Foundation
 
-/// Turns an ordinary key into a push-to-talk key.
-///
-/// Esc already has a job — swallowing it would kill it system-wide. So every
-/// press is held back and a timer started: released before the threshold →
-/// ordinary keystroke, replayed with a marker (cost: the threshold as latency);
-/// timer elapsed → push-to-talk, press stays swallowed.
-///
-/// `@unchecked Sendable` rather than `@MainActor`, although all state is touched
-/// on the main thread only: a `MainActor.assumeIsolated` in the callback makes
-/// the concurrency runtime check its executor on every keystroke, which killed
-/// Roger reproducibly with SIGSEGV (`swift_task_isCurrentExecutorWithFlags`
-/// under `HoldKeyMonitor.start()`).
+/// `@unchecked Sendable`: all state is touched on the main thread only, and the
+/// tap callback must stay free of the Swift concurrency runtime.
 public final class HoldKeyMonitor: HotkeyMonitoring, @unchecked Sendable {
-    /// Marks events we posted ourselves. The toggle monitor reads it too, so a
-    /// replayed Esc is never taken as the cancel key.
+    /// Set on events Roger posts, so neither monitor takes them for user input.
     static let syntheticMarker: Int64 = 0x524F_4745  // "ROGE"
+    private static let replayReturnTimeoutSeconds: TimeInterval = 0.25
 
-    /// The rules live here, testable without a tap. This class only translates
-    /// `CGEvent` into inputs and effects back into CoreGraphics calls.
     private var machine: HoldKeyStateMachine
 
     private var tap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
-    /// Keeps the monitor alive as long as the tap carries it as `userInfo` —
-    /// otherwise the callback would point at freed memory.
+    /// Retains the monitor for as long as the tap carries it as `userInfo`.
     private var tapContext: Unmanaged<HoldKeyMonitor>?
     private var continuation: AsyncStream<HotkeyEvent>.Continuation?
     private var holdTimer: DispatchSourceTimer?
@@ -36,8 +23,7 @@ public final class HoldKeyMonitor: HotkeyMonitoring, @unchecked Sendable {
         self.machine = HoldKeyStateMachine(binding: binding)
     }
 
-    /// Binds a different key. The tap stays up — it listens to all keys anyway,
-    /// and rebuilding it would only trigger the TCC check again.
+    /// The tap stays up: rebuilding it would trigger the TCC check again.
     public func rebind(to newBinding: HotkeyBinding) {
         apply(machine.rebind(to: newBinding))
     }
@@ -172,12 +158,8 @@ public final class HoldKeyMonitor: HotkeyMonitoring, @unchecked Sendable {
         holdTimer = nil
     }
 
-    /// Replays the held-back press as a real one.
-    ///
-    /// Posted at the HID end, not the session: `cgAnnotatedSessionEventTap` places
-    /// the event behind all taps, where Raycast, Spotlight or Alfred never see it.
-    /// `cghidEventTap` places it at the head of the chain — where our own tap sees
-    /// it too, hence the marker.
+    /// Posted at `.cghidEventTap` so other taps (Raycast, Alfred) see it; our own
+    /// tap sees it too, hence the marker.
     private func replayShortPress() {
         guard let source = CGEventSource(stateID: .combinedSessionState) else { return }
         source.userData = Self.syntheticMarker
@@ -197,12 +179,10 @@ public final class HoldKeyMonitor: HotkeyMonitoring, @unchecked Sendable {
         if posted > 0 { scheduleReplayReset() }
     }
 
-    /// In case a replayed event never comes back — otherwise a later real press
-    /// counts as ours.
     private func scheduleReplayReset() {
         replayResetTimer?.cancel()
         let timer = DispatchSource.makeTimerSource(queue: .main)
-        timer.schedule(deadline: .now() + 0.25)
+        timer.schedule(deadline: .now() + Self.replayReturnTimeoutSeconds)
         timer.setEventHandler { [weak self] in
             self?.machine.replayResetElapsed()
         }

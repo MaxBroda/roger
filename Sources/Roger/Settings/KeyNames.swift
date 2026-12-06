@@ -19,9 +19,8 @@ enum KeyNames {
         return symbols + name(of: shortcut.keyCode)
     }
 
-    /// Letters and digits are only bindable with a modifier, in the toggle
-    /// shortcut. For them the layout is right — on a German keyboard the key
-    /// next to T is Z — and they translate to plain characters.
+    /// For letters and digits the layout name is right (German: Z next to T), and
+    /// they translate to plain characters.
     private static func layoutName(of keyCode: UInt16) -> String? {
         guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
               let raw = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData)

@@ -1,9 +1,6 @@
 import Foundation
 import os
 
-/// `~/Library/Application Support/Roger/` rather than `UserDefaults`: the
-/// dictionary should be editable in a text editor, and defaults get cached —
-/// values changed from outside would arrive unreliably.
 public enum AppFiles {
     public static var directory: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)
@@ -17,8 +14,7 @@ public enum AppFiles {
     public static var history: URL { directory.appending(path: "history.json") }
 }
 
-/// A JSON file a human may touch: indented, sorted keys, ISO dates. The sorting
-/// also keeps `git diff` quiet.
+/// A JSON file a human may edit, so indented, with sorted keys and ISO dates.
 public struct JSONFile<Payload: Codable & Sendable>: Sendable {
     public let url: URL
 
@@ -77,7 +73,6 @@ public struct JSONFile<Payload: Codable & Sendable>: Sendable {
         try Self.encoder.encode(payload).write(to: url, options: .atomic)
     }
 
-    /// Tells whether a watcher notification concerns us at all.
     public var modificationDate: Date? {
         try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date
     }

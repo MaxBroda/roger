@@ -3,19 +3,14 @@ import RogerCore
 import SwiftUI
 import os
 
-/// The floating window the HUD lives in. What matters is what it does *not* do:
-/// take focus — Roger pastes into the frontmost app with ⌘V.
+/// Never takes focus: Roger pastes into the frontmost app with ⌘V.
 @MainActor
 final class HUDPanel {
-    /// Fixed size instead of `fittingSize`: on a state change the measurement
-    /// happens before SwiftUI has laid out the new state, clipping the capsule to
-    /// a rectangle. A generous frame costs nothing, the panel is transparent.
+    /// Fixed: `fittingSize` is measured before SwiftUI lays out the new state and clips the capsule.
     private enum Metrics {
         static let width: CGFloat = 520
         static let height: CGFloat = 120
-        /// Centre of the capsule above the bottom of the usable area — measured
-        /// from `visibleFrame`, so the bubble does not hide behind the Dock.
-        static let bottomInset: CGFloat = 66
+        static let capsuleCenterAboveVisibleFrameBottom: CGFloat = 66
     }
 
     private static let collectionBehavior: NSWindow.CollectionBehavior = [
@@ -30,10 +25,11 @@ final class HUDPanel {
         category: "hud"
     )
 
+    /// macOS assigns the panel's Space a moment after it is ordered in.
+    private static let spaceSettleDelay: Duration = .seconds(1)
+
     private let model = HUDModel()
-    /// The × in the bubble. Set once by whoever owns the session.
     var onCancel: (() -> Void)?
-    /// Built fresh for every bubble and dropped afterwards — see ``show()``.
     private var panel: NSPanel?
 
     private var dismissTask: Task<Void, Never>?
@@ -42,8 +38,6 @@ final class HUDPanel {
     func render(_ state: DictationState, isCancellable: Bool) {
         let wasVisible = model.isVisible
         model.update(state, isCancellable: isCancellable)
-        // Clicks only while there is something to click — otherwise the bubble
-        // would block whatever sits underneath it.
         panel?.ignoresMouseEvents = !model.isCancellable
         if model.isVisible {
             expand(comingUp: !wasVisible)
@@ -60,41 +54,23 @@ final class HUDPanel {
         dismissTask?.cancel()
         dismissTask = nil
 
-        // A panel left behind on a Space the user has switched away from still
-        // reports itself as visible, so the bubble expanded and animated on a
-        // desktop nobody was looking at while the dictation ran.
+        // A panel left on a Space the user switched away from still reports itself visible.
         if comingUp || panel?.isOnActiveSpace != true {
             if !comingUp {
                 Self.log.error("HUD panel was off the active space while visible — rebuilding it.")
             }
             show()
         }
-        // No `withAnimation`: the bubble carries its own motion per direction and
-        // axis, and one from outside would override all four.
+        // No `withAnimation`: it would override the bubble's own per-axis springs.
         model.setExpanded(true)
     }
 
-    /// A new panel for every bubble, because a reused one cannot be repaired.
-    ///
-    /// Measured on 2026-09-08 with Chrome in full-screen: Roger's long-lived
-    /// panel was bound to `spaces=[1, 1329]` out of the display's
-    /// `[1, 3, 4, 5, 6, 1329]` — the binding of a window *without*
-    /// `.canJoinAllSpaces`, pinned to its birth Space and joining full-screen
-    /// Spaces only through `.fullScreenAuxiliary`. Ordering it out, re-assigning
-    /// the behaviour and ordering it back in did not restore it: the tripwire
-    /// logged `isOnActiveSpace=false` one second after exactly that sequence,
-    /// three dictations in a row.
-    ///
-    /// A freshly created panel gets all Spaces every time — proven for this flag
-    /// combination, without `.fullScreenAuxiliary`, without `.stationary`, at two
-    /// window levels and with an `NSHostingView` as content. So the window is
-    /// treated as disposable rather than trusted to keep a behaviour macOS reads
-    /// only once, at birth.
+    /// A new panel per bubble: macOS reads `collectionBehavior` only at creation, and a
+    /// long-lived panel can stay bound to the wrong Space.
     private func show() {
         dismiss()
         let panel = makePanel()
         self.panel = panel
-        // Become visible without activating the app in front of it.
         panel.orderFrontRegardless()
         verify(panel)
     }
@@ -117,8 +93,6 @@ final class HUDPanel {
         panel.acceptsMouseMovedEvents = true
         panel.isMovable = false
         panel.hidesOnDeactivate = false
-        // ARC owns the panel through `self.panel`; the AppKit-era release on
-        // close would over-release it.
         panel.isReleasedWhenClosed = false
         panel.level = .statusBar
         panel.collectionBehavior = Self.collectionBehavior
@@ -126,14 +100,11 @@ final class HUDPanel {
         return panel
     }
 
-    /// The tripwire for the next time the bubble stays away: this is the one
-    /// failure the user cannot see, because Roger keeps recording either way.
-    /// Delayed on purpose — the Space assignment settles a moment after ordering
-    /// in, so checking right away would report every healthy dictation.
+    /// Logs a bubble that stays away; the user cannot see this failure, since recording goes on.
     private func verify(_ panel: NSPanel) {
         verifyTask?.cancel()
         verifyTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(1))
+            try? await Task.sleep(for: Self.spaceSettleDelay)
             guard let self, !Task.isCancelled, self.model.isVisible, self.panel === panel else { return }
             guard !panel.isOnActiveSpace || !panel.isVisible else { return }
             Self.log.error(
@@ -150,12 +121,10 @@ final class HUDPanel {
     private func collapse() {
         verifyTask?.cancel()
         verifyTask = nil
-        // Before the visibility check: an ordered-out panel would otherwise keep
-        // `isExpanded` set, and the next bubble would come up without its motion.
+        // Before the guard: a stale `isExpanded` would start the next bubble without its motion.
         model.setExpanded(false)
         guard panel != nil else { return }
 
-        // Only after the motion, and only if no new dictation started meanwhile.
         dismissTask = Task { [weak self] in
             try? await Task.sleep(for: Design.Bubble.collapseDuration)
             guard let self, !Task.isCancelled, !self.model.isVisible else { return }
@@ -164,13 +133,8 @@ final class HUDPanel {
     }
 
     private func dismiss() {
-        // `orderOut`/`close()` alone still leaves the panel — and with it the
-        // entire `NSHostingView`/SwiftUI render tree, the actual CPU cost of a
-        // forgotten bubble — sitting in the run loop's outer autorelease pool
-        // until the *next* AppKit event drains it, which may never come once
-        // dictation stops. Dropping `contentView` tears the SwiftUI tree down
-        // immediately regardless; `autoreleasepool` forces the window itself
-        // to go the same way instead of waiting on a future event.
+        // `close()` leaves the panel and its SwiftUI tree in the outer autorelease pool
+        // until the next AppKit event, which may not come once dictation stops.
         autoreleasepool {
             panel?.contentView = nil
             panel?.close()
@@ -179,19 +143,16 @@ final class HUDPanel {
     }
 
     private func origin() -> NSPoint {
-        // No fallback to the old frame without a screen: keeping it is how the
-        // bubble ends up drawing onto a display that is no longer there.
+        // No fallback to the old frame: it may lie on a display that is gone.
         guard let screen = NSScreen.main ?? NSScreen.screens.first else { return .zero }
         let visible = screen.visibleFrame
         return NSPoint(
             x: visible.midX - Metrics.width / 2,
-            y: visible.minY + Metrics.bottomInset - Metrics.height / 2
+            y: visible.minY + Metrics.capsuleCenterAboveVisibleFrameBottom - Metrics.height / 2
         )
     }
 }
 
-/// The panel never becomes key, so without this the first click on × would
-/// only be spent on activating it.
 private final class FirstClickHostingView<Content: View>: NSHostingView<Content> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }

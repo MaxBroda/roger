@@ -1,8 +1,3 @@
-/// Runs two formatting passes in sequence, feeding the first's output text into
-/// the second — dictionary correction (deterministic, auditable) before an LLM
-/// cleanup pass (prose-level, no audit trail of its own yet). Merges both
-/// correction traces so a dictionary hit still shows in the log even when the
-/// LLM path is active.
 public struct SequentialTextFormatter: TextFormatting {
     private let first: any TextFormatting
     private let second: any TextFormatting

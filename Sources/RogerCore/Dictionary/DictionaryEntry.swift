@@ -1,10 +1,5 @@
 import Foundation
 
-/// A dictionary entry. Two kinds, one record — they differ in whether a misheard
-/// form is stored:
-///
-/// - **Term**: ``written`` only, fixes the spelling.
-/// - **Correction**: ``heard`` *and* ``written`` — hears X, writes Y.
 public struct DictionaryEntry: Identifiable, Hashable, Sendable {
     public let id: UUID
     public let written: Phrase
@@ -15,9 +10,8 @@ public struct DictionaryEntry: Identifiable, Hashable, Sendable {
 
     public enum Kind: Sendable { case term, correction }
 
-    /// Rejects a pair that is none: `pull requests` → `Pull Requests` is already
-    /// covered by the term rule. `ray cast` → `Raycast` stays — the word count
-    /// differs, and a single-word term never finds the split form.
+    /// `nil` for a pair the term rule already covers (`pull requests` → `Pull Requests`).
+    /// A differing word count stays: `ray cast` → `Raycast`.
     public init?(
         written: Phrase,
         heard: Phrase? = nil,
@@ -44,10 +38,8 @@ public struct DictionaryEntry: Identifiable, Hashable, Sendable {
 
     public var kind: Kind { heard == nil ? .term : .correction }
 
-    /// The pattern that decides the entry's use and its risk.
     public var pattern: Phrase { heard ?? written }
 
-    /// Entries are immutable — an edit produces a new one with the same identity.
     public func with(
         written: Phrase? = nil,
         heard: Phrase?? = nil,
@@ -62,9 +54,8 @@ public struct DictionaryEntry: Identifiable, Hashable, Sendable {
         )
     }
 
-    /// A correction yields two steps: one for the misheard form, one for the
-    /// target's spelling — the latter is free and covers the common case of a name
-    /// heard correctly but written lowercase.
+    /// The second rule fixes the target's spelling, covering a name heard correctly
+    /// but written lowercase.
     public var rules: [RewriteRule] {
         guard isEnabled else { return [] }
         var rules: [RewriteRule?] = []
@@ -89,7 +80,6 @@ public struct DictionaryEntry: Identifiable, Hashable, Sendable {
         return rules.compactMap { $0 }
     }
 
-    /// What looks dangerous about this entry. Empty means harmless.
     public var risks: [DictionaryRisk] {
         var risks: [DictionaryRisk] = []
         let pattern = pattern

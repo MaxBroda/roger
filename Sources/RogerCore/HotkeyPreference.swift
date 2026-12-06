@@ -1,7 +1,6 @@
 import Foundation
 
-/// Remembers the push-to-talk key across launches. `@unchecked Sendable`:
-/// `UserDefaults` is thread-safe but not annotated as such.
+// `UserDefaults` is thread-safe but not annotated `Sendable`.
 public struct HotkeyPreference: @unchecked Sendable {
     private static let keyCodeKey = "com.mbr.roger.hotkey.keyCode"
     private static let thresholdKey = "com.mbr.roger.hotkey.holdMilliseconds"
@@ -21,8 +20,6 @@ public struct HotkeyPreference: @unchecked Sendable {
         return HotkeyBinding(
             keyCode: UInt16(truncatingIfNeeded: stored),
             holdThreshold: .milliseconds(milliseconds),
-            // A property of the key, not a preference: Esc needs it, a modifier
-            // has no job of its own and does not.
             replaysShortPress: HotkeyBinding.needsReplay(keyCode: UInt16(truncatingIfNeeded: stored))
         )
     }

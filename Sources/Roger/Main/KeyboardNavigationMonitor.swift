@@ -1,9 +1,5 @@
 import AppKit
 
-/// Catches the navigation keys before AppKit does. The controls are SwiftUI
-/// buttons that the key view loop skips unless "Keyboard navigation" is on in
-/// System Settings, and a focused text field would keep Tab to itself, so
-/// Roger runs its own focus order from here.
 @MainActor
 final class KeyboardNavigationMonitor {
     private enum KeyCode {
@@ -46,8 +42,7 @@ final class KeyboardNavigationMonitor {
             navigation.endKeyboardNavigation()
             return false
         }
-        // The armed recorder swallows every key itself; whichever local monitor
-        // runs first, navigation must stay out of its way.
+        // The order of local monitors is undefined; an armed recorder must get every key.
         guard !isRecorderArmed() else { return false }
 
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
@@ -55,15 +50,12 @@ final class KeyboardNavigationMonitor {
 
         if event.keyCode == KeyCode.tab {
             navigation.moveFocus(forward: !flags.contains(.shift))
-            // Selectable log text can hold first responder without being an
-            // area; it must not keep the keys of the area that now has focus.
+            // Selectable log text can hold first responder and would keep the keys.
             if !navigation.isTextFieldFocused, window.firstResponder is NSText {
                 window.makeFirstResponder(nil)
             }
             return true
         }
-        // Text fields and an unfocused window get their keys from AppKit:
-        // `handle` declines both.
         guard !flags.contains(.shift) else { return false }
 
         let key: MainWindowNavigation.Key

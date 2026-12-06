@@ -27,8 +27,6 @@ enum MainWindowTab: Hashable, CaseIterable {
     }
 }
 
-/// What an area offers to the keyboard: options to move through and trigger,
-/// a text field that keeps its own keys, or a list that scrolls.
 enum KeyboardAreaContent {
     case options([KeyboardOption])
     case textField
@@ -48,9 +46,6 @@ struct KeyboardOption {
     let action: @MainActor () -> Void
 }
 
-/// Lives in ``MainWindowController``, not in the view: the window and its
-/// SwiftUI tree are dropped on every close, and the entry points have to pick
-/// the tab before the view exists.
 @MainActor
 @Observable
 final class MainWindowNavigation {
@@ -88,21 +83,18 @@ final class MainWindowNavigation {
         isUsingKeyboard = true
     }
 
-    /// A click hands control back to the mouse. A focused text field keeps
-    /// its focus, the click may well have been inside it.
+    /// A focused text field keeps focus: the click may have been inside it.
     func endKeyboardNavigation() {
         isUsingKeyboard = false
         if let focus, case .textField = areas[focus] { return }
         setFocus(nil)
     }
 
-    /// The window closes and its views go away; nothing carries over.
     func resetFocus() {
         isUsingKeyboard = false
         setFocus(nil)
     }
 
-    /// Called by text fields when the user clicks into or out of them.
     func textField(_ area: FocusArea, didFocus isFocused: Bool) {
         if isFocused {
             if focus != area { setFocus(area) }
@@ -113,7 +105,7 @@ final class MainWindowNavigation {
 
     enum Key { case previous, next, confirm }
 
-    /// Returns whether the key was used, so the caller can pass it on if not.
+    /// `false` means the key was not used and should pass on to AppKit.
     func handle(_ key: Key) -> Bool {
         guard let focus, let content = areas[focus] else { return false }
         switch content {

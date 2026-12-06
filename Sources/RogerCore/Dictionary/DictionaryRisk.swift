@@ -1,12 +1,8 @@
 import Foundation
 
-/// An entry might hit more text than intended. A warning, not a veto — only the
-/// owner knows whether `cloud` is an ordinary word or always a misheard `Claude`.
 public enum DictionaryRisk: Hashable, Sendable {
     case commonWord(String)
     case tooShort(String)
-    /// Glued together the pattern is an ordinary word — and the rule deliberately
-    /// allows nothing between the words.
     case gluesIntoCommonWord(String)
 
     public var message: String {
@@ -21,9 +17,6 @@ public enum DictionaryRisk: Hashable, Sendable {
     }
 }
 
-/// Words a rule breaks more than it heals. Deliberately *no* domain terms:
-/// `Commit` or `Merge` are exactly the words that belong capitalised — warning
-/// about them would devalue every other warning.
 enum CommonWords {
     static func contains(_ word: String) -> Bool {
         set.contains(word.lowercased())

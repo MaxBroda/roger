@@ -2,9 +2,6 @@ import AppKit
 import RogerCore
 import SwiftUI
 
-/// The setup window: shows what is missing, fetches it, offers the relaunch. The
-/// one window deliberately in system appearance — a request for permissions
-/// should look like a macOS dialog; the field-radio housing starts after it.
 struct OnboardingView: View {
     let model: OnboardingModel
     let onFinish: () -> Void
@@ -32,7 +29,6 @@ struct OnboardingView: View {
 
     private var header: some View {
         HStack(spacing: 14) {
-            // The real app icon, so it is recognisable right after installing.
             Image(nsImage: NSApp.applicationIconImage)
                 .resizable()
                 .interpolation(.high)

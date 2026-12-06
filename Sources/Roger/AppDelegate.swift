@@ -1,8 +1,6 @@
 import AppKit
 import RogerCore
 
-/// Composition root: builds the app service, the windows and the menu bar and
-/// wires them together. State lives in ``RogerApp``.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let app = RogerApp()
@@ -25,8 +23,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem.onQuit = { NSApplication.shared.terminate(nil) }
         self.statusItem = statusItem
 
-        // Menu bar and HUD are AppKit and don't observe — they get called. The
-        // SwiftUI windows read `RogerApp` directly.
         hud.onCancel = { [weak self] in self?.app.cancelDictation() }
         app.onStateChange = { [weak self] state in
             guard let self else { return }
@@ -34,7 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         app.onSpectrum = { [weak self] bands in self?.hud?.render(bands: bands) }
         app.onStatusChange = { [weak self] in self?.statusItem?.refresh() }
-        app.onMenuBarModeChange = { [weak self] in self?.refreshActivationPolicy() }
+        app.requestActivationPolicyRefresh = { [weak self] in self?.refreshActivationPolicy() }
 
         let mainWindow = MainWindowController(app: app)
         mainWindow.onVisibilityWillChange = { [weak self] willShow in
@@ -52,13 +48,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         self.onboarding = onboarding
 
-        // History and dictionary stay readable even without permissions — except
-        // in menu-bar-only mode, where staying out of sight is the point.
         if !app.isMenuBarOnly {
             mainWindow.present(.log)
         }
 
-        // Without this window there is no way to grant a missing permission.
         if onboarding.isComplete {
             app.startDictationStack()
         } else {
@@ -68,9 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         refreshActivationPolicy()
     }
 
-    /// Roger is a regular app exactly as long as one of its windows is open:
-    /// without a Dock icon a window barely takes keyboard focus and cannot be
-    /// recalled from the app switcher.
+    /// An `.accessory` app's window barely gets keyboard focus and is missing from the app switcher.
     private func refreshActivationPolicy() {
         let wantsBackground = app.isMenuBarOnly && !hasVisibleWindow
         NSApp.setActivationPolicy(wantsBackground ? .accessory : .regular)
@@ -87,8 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // Before ordering front, or the window comes up without focus.
             NSApp.setActivationPolicy(.regular)
         } else {
-            // `windowWillClose` runs before the window turns invisible — the check
-            // would still count it.
+            // `windowWillClose` runs while the window still counts as visible.
             Task { @MainActor [weak self] in self?.refreshActivationPolicy() }
         }
     }
@@ -97,7 +87,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         app.shutdown()
     }
 
-    /// Keeps running when the window closes — the key must work from any app.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
     }
@@ -134,8 +123,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 extension AppDelegate: NSMenuItemValidation {
-    /// The tab shortcuts act on the main window only while it is key; they are
-    /// not another way to open it.
+    /// Tab shortcuts act only on a key main window; they never open it.
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         guard menuItem.action == #selector(showTab(_:)) else { return true }
         return mainWindow?.isKey == true

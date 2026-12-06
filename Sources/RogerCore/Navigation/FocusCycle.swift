@@ -1,6 +1,5 @@
 /// The Tab order of one tab of the main window. The order is fixed; which areas
-/// take part changes with the content (an empty list, a hidden field), so it is
-/// passed in as the set of areas available right now.
+/// take part changes with the content, so it is passed in as `available`.
 public struct FocusCycle<Area: Hashable>: Sendable where Area: Sendable {
     public let order: [Area]
     public let available: Set<Area>

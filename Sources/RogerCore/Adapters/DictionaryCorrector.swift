@@ -1,5 +1,3 @@
-/// The dictionary's second half: the first nudges recognition beforehand, this
-/// cleans up whatever the nudge missed.
 public struct DictionaryCorrector: TextFormatting {
     private let store: DictionaryStore
 

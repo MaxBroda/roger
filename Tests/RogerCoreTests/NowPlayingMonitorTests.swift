@@ -8,9 +8,8 @@ private struct StubScriptRunner: NowPlayingScriptRunning {
     func run(scriptURL: URL, timeout: TimeInterval) -> String? { output }
 }
 
-/// The repo's `Resources/` directory as a `Bundle` — the real app has
-/// `now-playing.js` copied into its bundle at package time, which `swift
-/// test` never does, so `.main` alone can't stand in for "resource present".
+// `now-playing.js` is copied into the app bundle at package time, which
+// `swift test` never does, so the repo's `Resources/` stands in for it.
 private let repoResourcesBundle = Bundle(
     path: URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent()
@@ -20,11 +19,6 @@ private let repoResourcesBundle = Bundle(
         .path
 )!
 
-/// ``NowPlayingMonitor/parse(_:)`` is pure and tested directly. The subprocess
-/// call is stood in for by ``StubScriptRunner``, which represents every one of
-/// its failure modes (launch failure, non-zero exit, timeout) the same way the
-/// real runner does: as a `nil` result — that's the only thing ``isPlaying()``
-/// can observe from them anyway.
 struct NowPlayingMonitorTests {
     @Test func fehlendesSkriptImBundleIstNichtsSpieltNicht() {
         let bundleOhneSkript = Bundle(path: NSTemporaryDirectory())!

@@ -18,7 +18,6 @@ public struct AppliedCorrection: Hashable, Sendable, Codable {
     }
 }
 
-/// The finished text and the trace of what it took.
 public struct FormattingResult: Sendable, Equatable {
     public let transcript: Transcript
     public let corrections: [AppliedCorrection]
