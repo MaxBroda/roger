@@ -14,11 +14,14 @@ struct HotkeyRecorder: View {
     /// non-modifier key. Without it: a bare key, no typing keys.
     var requiresModifier = false
     var onArmedChange: ((Bool) -> Void)?
+    /// Its "Ändern" option in the settings panel; Enter on it arms the recorder.
+    var keyboardID: String?
     let onCapture: (UInt16, HotkeyModifiers) -> Void
 
     @State private var isArmed = false
     @State private var monitor: Any?
     @State private var rejected: String?
+    @Environment(MainWindowNavigation.self) private var navigation: MainWindowNavigation?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Design.Space.sm) {
@@ -56,6 +59,11 @@ struct HotkeyRecorder: View {
             }
         }
         .onDisappear(perform: disarm)
+        .onChange(of: navigation?.recorderArmRequest) { _, request in
+            guard let keyboardID, request == keyboardID else { return }
+            navigation?.recorderArmRequest = nil
+            if !isArmed { arm() }
+        }
     }
 
     private func arm() {
@@ -63,9 +71,24 @@ struct HotkeyRecorder: View {
         isArmed = true
         onArmedChange?(true)
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { event in
+            // ⌘1 to ⌘3 switch tabs: they disarm and go on to the menu. As a
+            // global toggle shortcut they would take the chord from every app.
+            if Self.isTabShortcut(event) {
+                MainActor.assumeIsolated { disarm() }
+                return event
+            }
+            // The Enter that armed the recorder repeats while held; a binding
+            // only ever comes from a fresh press.
+            if event.type == .keyDown, event.isARepeat { return nil }
             MainActor.assumeIsolated { capture(event) }
             return nil
         }
+    }
+
+    private nonisolated static func isTabShortcut(_ event: NSEvent) -> Bool {
+        event.type == .keyDown
+            && event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command
+            && MainWindowTab.forKeyEquivalent(event.charactersIgnoringModifiers) != nil
     }
 
     private func disarm() {

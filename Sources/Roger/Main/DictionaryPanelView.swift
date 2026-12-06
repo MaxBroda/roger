@@ -28,10 +28,15 @@ struct DictionaryPanelView: View {
             HStack(spacing: Design.Space.lg) {
                 SegmentedSelector(
                     options: [(DictionaryEntry.Kind.term, "Begriff"), (.correction, "Korrektur")],
-                    selection: $draft.kind
+                    selection: $draft.kind,
+                    keyboardArea: .entryKind
                 )
                 .frame(width: 220)
                 .disabled(draft.editingID != nil)
+                .keyboardArea(.entryKind, options: [
+                    KeyboardOption(id: "Begriff", isEnabled: draft.editingID == nil) { draft.kind = .term },
+                    KeyboardOption(id: "Korrektur", isEnabled: draft.editingID == nil) { draft.kind = .correction },
+                ], cornerRadius: Design.Radius.sm, outset: Design.Space.xs)
 
                 EquipmentLabel(draft.editingID == nil ? "Neuer Eintrag" : "Eintrag ändern")
                 Spacer()
@@ -39,30 +44,50 @@ struct DictionaryPanelView: View {
 
             HStack(spacing: Design.Space.md) {
                 if draft.kind == .correction {
-                    FieldTextField(placeholder: "Gehört, z. B. cloud code", text: $draft.heard) { commit() }
+                    FieldTextField(
+                        placeholder: "Gehört, z. B. cloud code",
+                        text: $draft.heard,
+                        onSubmit: { commit() },
+                        area: .entryHeard
+                    )
                     Text("→")
                         .textStyle(Design.Typography.status)
                         .foregroundStyle(Design.Palette.textSecondary)
                 }
                 FieldTextField(
                     placeholder: draft.kind == .correction ? "Geschrieben, z. B. Claude Code" : "Begriff, z. B. Anthropic",
-                    text: $draft.written
-                ) { commit() }
+                    text: $draft.written,
+                    onSubmit: { commit() },
+                    area: .entryWritten
+                )
 
-                Button(draft.editingID == nil ? "Hinzufügen" : "Speichern") { commit() }
-                    .fieldButton(.secondary, compact: true)
-                    .disabled(provisional == nil)
-                    .opacity(provisional == nil ? Design.Emphasis.disabled : 1)
+                HStack(spacing: Design.Space.md) {
+                    Button(draft.editingID == nil ? "Hinzufügen" : "Speichern") { commit() }
+                        .fieldButton(.secondary, compact: true)
+                        .disabled(provisional == nil)
+                        .opacity(provisional == nil ? Design.Emphasis.disabled : 1)
+                        .keyboardOption("commit", in: .entryButtons)
 
-                if draft.editingID != nil {
-                    Button("Abbrechen") { draft = Draft() }
-                        .buttonStyle(GhostButtonStyle())
+                    if draft.editingID != nil {
+                        Button("Abbrechen") { draft = Draft() }
+                            .buttonStyle(GhostButtonStyle())
+                            .keyboardOption("cancel", in: .entryButtons)
+                    }
                 }
+                .keyboardArea(.entryButtons, options: entryButtonOptions, outset: Design.Space.xs)
             }
 
             hints
         }
         .padding(Design.Space.lg)
+    }
+
+    private var entryButtonOptions: [KeyboardOption] {
+        var options = [KeyboardOption(id: "commit", isEnabled: provisional != nil) { commit() }]
+        if draft.editingID != nil {
+            options.append(KeyboardOption(id: "cancel") { draft = Draft() })
+        }
+        return options
     }
 
     /// While typing — after saving the warning would come too late.
@@ -115,6 +140,7 @@ struct DictionaryPanelView: View {
                 }
             }
             .scrollContentBackground(.hidden)
+            .keyboardScrollArea(.dictionaryList)
         }
     }
 
@@ -127,17 +153,29 @@ struct DictionaryPanelView: View {
                 .truncationMode(.head)
                 .lineLimit(1)
             Spacer(minLength: Design.Space.md)
-            Button("Im Finder zeigen") {
-                NSWorkspace.shared.activateFileViewerSelecting([store.fileURL])
+            HStack(spacing: Design.Space.md) {
+                Button("Im Finder zeigen", action: revealFile)
+                    .buttonStyle(GhostButtonStyle())
+                    .keyboardOption("reveal", in: .dictionaryFile)
+                Button("Neu laden") { store.reloadFromDisk() }
+                    .buttonStyle(GhostButtonStyle())
+                    .keyboardOption("reload", in: .dictionaryFile)
+                Button("Auf Beispiel zurücksetzen") { store.resetToSeed() }
+                    .buttonStyle(GhostButtonStyle(tint: Design.Palette.textSecondary))
+                    .keyboardOption("reset", in: .dictionaryFile)
             }
-            .buttonStyle(GhostButtonStyle())
-            Button("Neu laden") { store.reloadFromDisk() }
-                .buttonStyle(GhostButtonStyle())
-            Button("Auf Beispiel zurücksetzen") { store.resetToSeed() }
-                .buttonStyle(GhostButtonStyle(tint: Design.Palette.textSecondary))
+            .keyboardArea(.dictionaryFile, options: [
+                KeyboardOption(id: "reveal", action: revealFile),
+                KeyboardOption(id: "reload") { [store] in store.reloadFromDisk() },
+                KeyboardOption(id: "reset") { [store] in store.resetToSeed() },
+            ], outset: Design.Space.xs)
         }
         .padding(.horizontal, Design.Space.lg)
         .padding(.vertical, Design.Space.sm)
+    }
+
+    private func revealFile() {
+        NSWorkspace.shared.activateFileViewerSelecting([store.fileURL])
     }
 
     /// The entry as the form currently stands; `nil` means not saveable yet.

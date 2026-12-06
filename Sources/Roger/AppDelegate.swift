@@ -115,6 +115,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         mainWindow?.present(.settings)
     }
 
+    @objc func showTab(_ sender: NSMenuItem) {
+        guard let tab = sender.representedObject as? MainWindowTab else { return }
+        mainWindow?.switchTab(tab)
+    }
+
     @objc func showOnboarding(_ sender: Any?) {
         onboarding?.present()
     }
@@ -128,3 +133,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
+extension AppDelegate: NSMenuItemValidation {
+    /// The tab shortcuts act on the main window only while it is key; they are
+    /// not another way to open it.
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        guard menuItem.action == #selector(showTab(_:)) else { return true }
+        return mainWindow?.isKey == true
+    }
+}

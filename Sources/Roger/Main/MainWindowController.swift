@@ -9,6 +9,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     private let app: RogerApp
     private let navigation = MainWindowNavigation()
     private var window: NSWindow?
+    private var keyboardMonitor: KeyboardNavigationMonitor?
 
     /// Drives the activation policy: in menu-bar-only mode Roger has to become a
     /// regular app *before* being ordered front, or the window gets no keyboard
@@ -20,6 +21,17 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     }
 
     var isVisible: Bool { window?.isVisible == true }
+    var isKey: Bool { window?.isKeyWindow == true }
+
+    /// ⌘1 to ⌘3: only for the key window, so unlike `present(_:)` it never
+    /// opens or fronts anything.
+    func switchTab(_ tab: MainWindowTab) {
+        guard isKey else { return }
+        navigation.tab = tab
+        // The new tab's areas register when its views appear, after this run
+        // of the event loop.
+        Task { @MainActor [navigation] in navigation.focusFirstArea() }
+    }
 
     func present(_ tab: MainWindowTab) {
         navigation.tab = tab
@@ -46,11 +58,16 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         // focus rings, menus — flash inside the housing.
         window.appearance = NSAppearance(named: .darkAqua)
         window.backgroundColor = NSColor(Design.Palette.background)
-        window.contentView = NSHostingView(rootView: MainWindowView(app: app, navigation: navigation))
+        window.contentView = NSHostingView(
+            rootView: MainWindowView(app: app, navigation: navigation).environment(navigation)
+        )
         window.delegate = self
         window.setFrameAutosaveName("RogerMainWindow")
         if window.frame.origin == .zero { window.center() }
 
+        keyboardMonitor = KeyboardNavigationMonitor(window: window, navigation: navigation) { [app] in
+            app.isRecorderArmed
+        }
         self.window = window
         activate(window)
     }
@@ -71,6 +88,9 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         onVisibilityWillChange?(false)
         navigation.query = ""
+        navigation.resetFocus()
+        keyboardMonitor?.stop()
+        keyboardMonitor = nil
         let closing = window
         closing?.delegate = nil
         window = nil

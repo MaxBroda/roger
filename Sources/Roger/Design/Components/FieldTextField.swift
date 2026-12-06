@@ -7,8 +7,11 @@ struct FieldTextField: View {
     @Binding var text: String
     var symbol: String?
     var onSubmit: (() -> Void)?
+    /// Its stop in the main window's Tab order, if it has one.
+    var area: FocusArea?
 
     @FocusState private var isFocused: Bool
+    @Environment(MainWindowNavigation.self) private var navigation: MainWindowNavigation?
 
     var body: some View {
         HStack(spacing: Design.Space.sm) {
@@ -36,6 +39,27 @@ struct FieldTextField: View {
                 )
         }
         .animation(Design.Motion.indicate, value: isFocused)
+        .onAppear { register(area) }
+        .onDisappear { unregister(area) }
+        .onChange(of: area) { old, new in
+            unregister(old)
+            register(new)
+        }
+        .onChange(of: isFocused) {
+            if let area { navigation?.textField(area, didFocus: isFocused) }
+        }
+        .onChange(of: navigation?.focus) { _, focus in
+            guard let area else { return }
+            if isFocused != (focus == area) { isFocused = focus == area }
+        }
+    }
+
+    private func register(_ area: FocusArea?) {
+        if let area { navigation?.register(area, .textField) }
+    }
+
+    private func unregister(_ area: FocusArea?) {
+        if let area { navigation?.unregister(area) }
     }
 
     private var prompt: Text {

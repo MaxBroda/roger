@@ -56,7 +56,8 @@ struct MainWindowView: View {
             FieldTextField(
                 placeholder: navigation.tab == .dictionary ? "Wörterbuch durchsuchen" : "Verlauf durchsuchen",
                 text: $navigation.query,
-                symbol: "magnifyingglass"
+                symbol: "magnifyingglass",
+                area: isSearchable ? .search : nil
             )
             .frame(width: 260)
             .opacity(isSearchable ? 1 : 0)

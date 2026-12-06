@@ -99,6 +99,11 @@ enum MainMenu {
         menu.addItem(
             entry("Roger", #selector(AppDelegate.showMainWindow(_:)), "0", target: target)
         )
+        for tab in MainWindowTab.allCases {
+            let tabItem = entry(tab.title, #selector(AppDelegate.showTab(_:)), tab.keyEquivalent, target: target)
+            tabItem.representedObject = tab
+            menu.addItem(tabItem)
+        }
         menu.addItem(.separator())
         menu.addItem(withTitle: "Fenster schließen", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         menu.addItem(withTitle: "Im Dock ablegen", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")

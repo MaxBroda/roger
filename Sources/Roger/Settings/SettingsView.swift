@@ -7,6 +7,8 @@ import SwiftUI
 struct SettingsView: View {
     let app: RogerApp
 
+    @Environment(MainWindowNavigation.self) private var navigation: MainWindowNavigation?
+
     /// A list instead of a slider, because only a narrow band makes sense: below
     /// 150 ms normal typing starts a recording, above 400 ms the key feels slow.
     private static let thresholds = [150, 200, 220, 280, 350, 450]
@@ -16,18 +18,39 @@ struct SettingsView: View {
     private static let typingSpeedStep = 5
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: Design.Space.xl) {
-                hotkeyPanel
-                togglePanel
-                llmCleanupPanel
-                languagePanel
-                microphonePanel
-                modePanel
-                typingSpeedPanel
-                filesPanel
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(spacing: Design.Space.xl) {
+                    hotkeyPanel.id(SettingsPanel.pushToTalk)
+                    togglePanel.id(SettingsPanel.toggle)
+                    llmCleanupPanel.id(SettingsPanel.llmCleanup)
+                    languagePanel.id(SettingsPanel.language)
+                    microphonePanel.id(SettingsPanel.microphone)
+                    modePanel.id(SettingsPanel.mode)
+                    typingSpeedPanel.id(SettingsPanel.typingSpeed)
+                    filesPanel.id(SettingsPanel.files)
+                }
+            }
+            // No anchor: scroll only as far as needed. The panel first, then the
+            // option under the cursor, which a tall panel (Mikrofon) can hide.
+            .onChange(of: navigation?.focus) { _, focus in
+                guard case .settings(let panel) = focus else { return }
+                withAnimation(Design.Motion.indicate) { proxy.scrollTo(panel) }
+                Task { @MainActor in scrollToCursor(proxy) }
+            }
+            .onChange(of: navigation?.cursor?.current) {
+                scrollToCursor(proxy)
             }
         }
+    }
+
+    private func scrollToCursor(_ proxy: ScrollViewProxy) {
+        guard case .settings = navigation?.focus, let option = navigation?.cursor?.current else { return }
+        withAnimation(Design.Motion.indicate) { proxy.scrollTo(option) }
+    }
+
+    private func armRecorder(_ id: String) -> KeyboardOption {
+        KeyboardOption(id: id) { [navigation] in navigation?.recorderArmRequest = id }
     }
 
     private var hotkeyPanel: some View {
@@ -36,7 +59,8 @@ struct SettingsView: View {
                 HotkeyRecorder(
                     label: KeyNames.name(of: app.hotkey.keyCode),
                     excludedKeyCode: app.llmCleanupEnabled ? app.llmHotkey.keyCode : nil,
-                    onArmedChange: app.setRecorderArmed
+                    onArmedChange: app.setRecorderArmed,
+                    keyboardID: "ptt.change"
                 ) { code, _ in
                     app.rebindHotkey(
                         to: HotkeyBinding(
@@ -46,6 +70,7 @@ struct SettingsView: View {
                         )
                     )
                 }
+                .keyboardOption("ptt.change", in: .settings(.pushToTalk))
 
                 VStack(alignment: .leading, spacing: Design.Space.sm) {
                     EquipmentLabel("Haltezeit")
@@ -61,18 +86,28 @@ struct SettingsView: View {
                 }
             }
         }
+        .keyboardArea(
+            .settings(.pushToTalk),
+            options: [armRecorder("ptt.change")] + Self.thresholds.map { milliseconds in
+                KeyboardOption(id: "threshold.\(milliseconds)") { selectThreshold(milliseconds) }
+            }
+        )
+    }
+
+    private func selectThreshold(_ milliseconds: Int) {
+        app.rebindHotkey(
+            to: HotkeyBinding(
+                keyCode: app.hotkey.keyCode,
+                holdThreshold: .milliseconds(milliseconds),
+                replaysShortPress: app.hotkey.replaysShortPress
+            )
+        )
     }
 
     private func thresholdButton(_ milliseconds: Int) -> some View {
         let isActive = Int(app.hotkey.holdThreshold.timeInterval * 1000) == milliseconds
         return Button {
-            app.rebindHotkey(
-                to: HotkeyBinding(
-                    keyCode: app.hotkey.keyCode,
-                    holdThreshold: .milliseconds(milliseconds),
-                    replaysShortPress: app.hotkey.replaysShortPress
-                )
-            )
+            selectThreshold(milliseconds)
         } label: {
             Text("\(milliseconds)")
                 .textStyle(Design.Typography.label)
@@ -89,6 +124,7 @@ struct SettingsView: View {
                 }
         }
         .buttonStyle(.plain)
+        .keyboardOption("threshold.\(milliseconds)", in: .settings(.pushToTalk))
     }
 
     private var explanation: String {
@@ -111,11 +147,13 @@ struct SettingsView: View {
                 HotkeyRecorder(
                     label: KeyNames.name(of: app.toggleShortcut),
                     requiresModifier: true,
-                    onArmedChange: app.setRecorderArmed
+                    onArmedChange: app.setRecorderArmed,
+                    keyboardID: "toggle.change"
                 ) { code, modifiers in
                     guard let shortcut = try? ToggleShortcut(keyCode: code, modifiers: modifiers) else { return }
                     app.rebindToggleShortcut(to: shortcut)
                 }
+                .keyboardOption("toggle.change", in: .settings(.toggle))
                 Text("""
                     Einmal drücken startet die Aufnahme, nochmal drücken fügt den Text ein. \
                     Esc oder × in der Blase bricht ab, ohne etwas einzufügen. Die Aufnahme \
@@ -126,6 +164,7 @@ struct SettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .keyboardArea(.settings(.toggle), options: [armRecorder("toggle.change")])
     }
 
     private var llmCleanupPanel: some View {
@@ -138,6 +177,7 @@ struct SettingsView: View {
                     ),
                     label: "Zweite Taste: Diktat vor dem Einfügen mit Apple Intelligence aufbereiten"
                 )
+                .keyboardOption("llm.enabled", in: .settings(.llmCleanup))
                 Text(llmCleanupExplanation)
                     .textStyle(Design.Typography.timestamp)
                     .foregroundStyle(Design.Palette.textDim)
@@ -147,7 +187,8 @@ struct SettingsView: View {
                     HotkeyRecorder(
                         label: KeyNames.name(of: app.llmHotkey.keyCode),
                         excludedKeyCode: app.hotkey.keyCode,
-                        onArmedChange: app.setRecorderArmed
+                        onArmedChange: app.setRecorderArmed,
+                        keyboardID: "llm.change"
                     ) { code, _ in
                         app.rebindLLMHotkey(
                             to: HotkeyBinding(
@@ -157,9 +198,17 @@ struct SettingsView: View {
                             )
                         )
                     }
+                    .keyboardOption("llm.change", in: .settings(.llmCleanup))
                 }
             }
         }
+        .keyboardArea(.settings(.llmCleanup), options: llmCleanupOptions)
+    }
+
+    private var llmCleanupOptions: [KeyboardOption] {
+        var options = [KeyboardOption(id: "llm.enabled") { [app] in app.setLLMCleanupEnabled(!app.llmCleanupEnabled) }]
+        if app.llmCleanupEnabled { options.append(armRecorder("llm.change")) }
+        return options
     }
 
     private var llmCleanupExplanation: String {
@@ -192,6 +241,9 @@ struct SettingsView: View {
                     .padding(.top, Design.Space.xs)
             }
         }
+        .keyboardArea(.settings(.language), options: app.languages.map { choice in
+            KeyboardOption(id: "lang.\(choice.id)") { [app] in app.select(language: choice.locale) }
+        })
     }
 
     private func languageRow(_ choice: RogerApp.LanguageChoice) -> some View {
@@ -213,6 +265,7 @@ struct SettingsView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .keyboardOption("lang.\(choice.id)", in: .settings(.language))
     }
 
     // MARK: - Microphone
@@ -227,6 +280,7 @@ struct SettingsView: View {
         return RecessedPanel("Mikrofon") {
             VStack(alignment: .leading, spacing: Design.Space.sm) {
                 microphoneRow(
+                    id: "mic.auto",
                     label: "Automatisch (System-Standard)",
                     detail: nil,
                     warning: nil,
@@ -235,6 +289,7 @@ struct SettingsView: View {
                 )
                 if hasBuiltIn {
                     microphoneRow(
+                        id: "mic.builtin",
                         label: "Eingebautes Mikrofon (empfohlen)",
                         detail: nil,
                         warning: nil,
@@ -244,6 +299,7 @@ struct SettingsView: View {
                 }
                 ForEach(devices.filter { $0.transport != .builtIn }) { device in
                     microphoneRow(
+                        id: "mic.\(device.uid)",
                         label: device.name,
                         detail: transportLabel(for: device),
                         warning: device.transport == .bluetooth ? bluetoothWarning : nil,
@@ -276,15 +332,35 @@ struct SettingsView: View {
                     ),
                     label: "Musik während der Aufnahme pausieren"
                 )
+                .keyboardOption("mic.musicPause", in: .settings(.microphone))
                 Text(musicPauseExplanation)
                     .textStyle(Design.Typography.timestamp)
                     .foregroundStyle(Design.Palette.textDim)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .keyboardArea(.settings(.microphone), options: microphoneOptions(devices: devices, hasBuiltIn: hasBuiltIn))
+    }
+
+    /// The same rows as the panel, in the same order.
+    private func microphoneOptions(devices: [InputDevice], hasBuiltIn: Bool) -> [KeyboardOption] {
+        var options = [KeyboardOption(id: "mic.auto") { [app] in app.selectInputDevice(.automatic) }]
+        if hasBuiltIn {
+            options.append(KeyboardOption(id: "mic.builtin") { [app] in app.selectInputDevice(.builtIn) })
+        }
+        for device in devices where device.transport != .builtIn {
+            options.append(KeyboardOption(id: "mic.\(device.uid)") { [app] in
+                app.selectInputDevice(.explicit(uid: device.uid), label: device.name)
+            })
+        }
+        options.append(KeyboardOption(id: "mic.musicPause") { [app] in
+            app.setPausesMusicWhileDictating(!app.pausesMusicWhileDictating)
+        })
+        return options
     }
 
     private func microphoneRow(
+        id: String,
         label: String,
         detail: String?,
         warning: String?,
@@ -315,6 +391,7 @@ struct SettingsView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .keyboardOption(id, in: .settings(.microphone))
     }
 
     private func transportLabel(for device: InputDevice) -> String {
@@ -418,6 +495,7 @@ struct SettingsView: View {
                     ),
                     label: "Nur in der Menüleiste"
                 )
+                .keyboardOption("mode.menuBarOnly", in: .settings(.mode))
                 Text(modeExplanation)
                     .textStyle(Design.Typography.timestamp)
                     .foregroundStyle(Design.Palette.textDim)
@@ -433,8 +511,13 @@ struct SettingsView: View {
                     ),
                     label: "Beim Anmelden starten"
                 )
+                .keyboardOption("mode.login", in: .settings(.mode))
             }
         }
+        .keyboardArea(.settings(.mode), options: [
+            KeyboardOption(id: "mode.menuBarOnly") { [app] in app.setMenuBarOnly(!app.isMenuBarOnly) },
+            KeyboardOption(id: "mode.login") { [app] in app.setLaunchesAtLogin(!app.launchesAtLogin) },
+        ])
     }
 
     /// Describes the state Roger *is* in — not the one the switch leads to.
@@ -460,13 +543,15 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: Design.Space.sm) {
                 EquipmentLabel("Tippgeschwindigkeit")
                 HStack(spacing: Design.Space.sm) {
-                    typingSpeedButton("−", to: app.typingSpeed.wordsPerMinute - Self.typingSpeedStep)
+                    typingSpeedButton("−", by: -Self.typingSpeedStep)
+                        .keyboardOption("speed.minus", in: .settings(.typingSpeed))
                     Text(app.typingSpeed.wordsPerMinute.formatted())
                         .textStyle(Design.Typography.readout)
                         .foregroundStyle(Design.Palette.accentAmber)
                         .monospacedDigit()
                         .frame(width: 52)
-                    typingSpeedButton("+", to: app.typingSpeed.wordsPerMinute + Self.typingSpeedStep)
+                    typingSpeedButton("+", by: Self.typingSpeedStep)
+                        .keyboardOption("speed.plus", in: .settings(.typingSpeed))
                     Text("Wörter pro Minute")
                         .textStyle(Design.Typography.timestamp)
                         .foregroundStyle(Design.Palette.textDim)
@@ -478,12 +563,31 @@ struct SettingsView: View {
                     .padding(.top, Design.Space.xs)
             }
         }
+        .keyboardArea(.settings(.typingSpeed), options: [
+            KeyboardOption(id: "speed.minus", isEnabled: canChangeTypingSpeed(by: -Self.typingSpeedStep)) {
+                changeTypingSpeed(by: -Self.typingSpeedStep)
+            },
+            KeyboardOption(id: "speed.plus", isEnabled: canChangeTypingSpeed(by: Self.typingSpeedStep)) {
+                changeTypingSpeed(by: Self.typingSpeedStep)
+            },
+        ])
     }
 
-    private func typingSpeedButton(_ symbol: String, to wordsPerMinute: Int) -> some View {
-        let isAvailable = TypingSpeed.range.contains(wordsPerMinute)
+    private func canChangeTypingSpeed(by step: Int) -> Bool {
+        TypingSpeed.range.contains(app.typingSpeed.wordsPerMinute + step)
+    }
+
+    /// Reads the speed when it runs: the keyboard option is not rebuilt on
+    /// every change of the value.
+    private func changeTypingSpeed(by step: Int) {
+        guard canChangeTypingSpeed(by: step) else { return }
+        app.setTypingSpeed(TypingSpeed(wordsPerMinute: app.typingSpeed.wordsPerMinute + step))
+    }
+
+    private func typingSpeedButton(_ symbol: String, by step: Int) -> some View {
+        let isAvailable = canChangeTypingSpeed(by: step)
         return Button {
-            app.setTypingSpeed(TypingSpeed(wordsPerMinute: wordsPerMinute))
+            changeTypingSpeed(by: step)
         } label: {
             Text(symbol)
                 .textStyle(Design.Typography.label)
@@ -515,13 +619,24 @@ struct SettingsView: View {
     private var filesPanel: some View {
         RecessedPanel("Dateien") {
             VStack(alignment: .leading, spacing: Design.Space.sm) {
-                fileRow("Wörterbuch", app.dictionary.fileURL)
-                fileRow("Verlauf", app.history.fileURL)
+                fileRow("Wörterbuch", app.dictionary.fileURL, id: "files.dictionary")
+                fileRow("Verlauf", app.history.fileURL, id: "files.history")
                 FieldDivider()
                     .padding(.vertical, Design.Space.xs)
                 clearHistoryRow
             }
         }
+        .keyboardArea(.settings(.files), options: [
+            KeyboardOption(id: "files.dictionary") { [app] in
+                NSWorkspace.shared.activateFileViewerSelecting([app.dictionary.fileURL])
+            },
+            KeyboardOption(id: "files.history") { [app] in
+                NSWorkspace.shared.activateFileViewerSelecting([app.history.fileURL])
+            },
+            KeyboardOption(id: "files.clear", isEnabled: !app.history.records.isEmpty) { [app] in
+                app.history.clear()
+            },
+        ])
     }
 
     /// The log has to be clearable without editing the file. The word count stays
@@ -539,10 +654,11 @@ struct SettingsView: View {
                 .buttonStyle(GhostButtonStyle(tint: Design.Palette.accentRed))
                 .disabled(app.history.records.isEmpty)
                 .opacity(app.history.records.isEmpty ? Design.Emphasis.disabled : 1)
+                .keyboardOption("files.clear", in: .settings(.files))
         }
     }
 
-    private func fileRow(_ label: String, _ url: URL) -> some View {
+    private func fileRow(_ label: String, _ url: URL, id: String) -> some View {
         HStack(spacing: Design.Space.md) {
             EquipmentLabel(label).frame(width: 90, alignment: .leading)
             Text(url.path(percentEncoded: false))
@@ -553,6 +669,7 @@ struct SettingsView: View {
             Spacer(minLength: Design.Space.sm)
             Button("Zeigen") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                 .buttonStyle(GhostButtonStyle())
+                .keyboardOption(id, in: .settings(.files))
         }
     }
 }

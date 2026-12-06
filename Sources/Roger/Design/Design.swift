@@ -133,6 +133,15 @@ public extension Design {
         public static let hairline: CGFloat = 1
     }
 
+    /// Keyboard navigation only. Thicker than the hairline, or the focused
+    /// panel would not stand out from its own frame.
+    enum Focus {
+        public static let areaLine: CGFloat = 1.5
+        public static let cursorLine: CGFloat = 1
+        public static let cursorInset: CGFloat = 3
+        public static let cursorTint: Double = 0.18
+    }
+
     enum Elevation {
         public static let buttonDepth: CGFloat = 2
         public static let bubbleRadius: CGFloat = 14
