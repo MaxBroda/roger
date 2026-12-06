@@ -1,8 +1,6 @@
 import AppKit
 
-/// Hand-built, because Roger is no Xcode project with a `MainMenu.xib`. Without
-/// the Edit menu, ⌘C and ⌘V stop working in the app's text fields — the key
-/// equivalents hang off the menu, not the field.
+/// Text fields get ⌘C and ⌘V only through the Edit menu's key equivalents.
 @MainActor
 enum MainMenu {
     static func install(target: AnyObject) {

@@ -1,9 +1,7 @@
 import Foundation
 import ServiceManagement
 
-/// Registers Roger to launch at login. `SMAppService` is the source of truth —
-/// unlike the other preferences here there is no `UserDefaults` mirror, because
-/// the registration itself already answers "is this on".
+/// No `UserDefaults` mirror: the `SMAppService` registration is the source of truth.
 public struct LoginItemPreference: Sendable {
     public init() {}
 

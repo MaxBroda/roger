@@ -1,14 +1,8 @@
 import Foundation
 
-/// A phrase: one word or a sequence. A value object rather than `String`,
-/// because the dictionary needs three things — that it is not empty, its words,
-/// and a case-insensitive comparison form.
 public struct Phrase: Hashable, Sendable, CustomStringConvertible, Codable {
-    /// Exactly this spelling ends up in the text.
     public let text: String
 
-    /// `Claude Code` → `["Claude", "Code"]`, `Node.js` → `["Node.js"]` — the dot
-    /// does not split, spaces and hyphens do.
     public let words: [String]
 
     public init?(_ raw: String) {
@@ -21,8 +15,6 @@ public struct Phrase: Hashable, Sendable, CustomStringConvertible, Codable {
         self.words = words
     }
 
-    /// Lowercased and without separators: `Claude Code`, `claude-code` and
-    /// `CLAUDECODE` collapse onto it.
     public var comparisonKey: String {
         words.joined().lowercased()
     }
@@ -31,8 +23,7 @@ public struct Phrase: Hashable, Sendable, CustomStringConvertible, Codable {
 
     public var description: String { text }
 
-    /// A bare string in the JSON file, so the dictionary stays editable in a text
-    /// editor.
+    /// A bare string in the JSON file, so the file stays editable by hand.
     public init(from decoder: any Decoder) throws {
         let raw = try decoder.singleValueContainer().decode(String.self)
         guard let phrase = Phrase(raw) else {

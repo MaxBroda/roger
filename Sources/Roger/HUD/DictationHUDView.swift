@@ -1,15 +1,12 @@
 import RogerCore
 import SwiftUI
 
-/// The bubble that floats above everything while dictating. It shows exactly
-/// one thing: that Roger is listening, and how loud.
 struct DictationHUDView: View {
     let model: HUDModel
     let onCancel: () -> Void
 
     var body: some View {
         bubble
-            // Fills the panel; the bubble keeps its natural size, centred.
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
@@ -18,13 +15,13 @@ struct DictationHUDView: View {
             Group {
                 switch model.state {
                 case .transcribing, .injecting:
-                    SweepingBars()
+                    TranscribingSweep()
                 default:
                     Bars(levels: model.bands)
                 }
             }
             if model.isCancellable {
-                CancelButton(action: onCancel)
+                ToggleRecordingCancelButton(action: onCancel)
             }
         }
         .padding(.horizontal, Design.Bubble.horizontalPadding)
@@ -35,8 +32,6 @@ struct DictationHUDView: View {
             radius: Design.Elevation.bubbleRadius,
             y: Design.Elevation.bubbleOffset
         )
-        // Two axes, two springs: width leads, height follows. One spring for
-        // both would just be growing.
         .scaleEffect(
             x: model.isExpanded ? 1 : Design.Bubble.collapsedWidthScale,
             y: 1,
@@ -59,8 +54,6 @@ struct DictationHUDView: View {
         .animation(model.isExpanded ? Design.Bubble.fadeIn : Design.Bubble.fadeOut, value: model.isExpanded)
     }
 
-    /// Opaque black with a hairline: an object lying on the screen, not a window
-    /// into it.
     private var shell: some View {
         Capsule(style: .continuous)
             .fill(Design.Bubble.fill)
@@ -71,9 +64,7 @@ struct DictationHUDView: View {
     }
 }
 
-/// Marks a toggle recording: it does not end on key release, so the bubble
-/// says how to get out of it.
-private struct CancelButton: View {
+private struct ToggleRecordingCancelButton: View {
     let action: () -> Void
 
     @State private var isHovered = false
@@ -92,14 +83,12 @@ private struct CancelButton: View {
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
         .animation(Design.Bubble.cancelHover, value: isHovered)
-        // Taller than the bars: it reaches into the padding instead of making
-        // the bubble of a toggle recording taller than any other.
+        // Bar height, so the larger circle reaches into the padding instead of making the bubble taller.
         .frame(width: Design.Bubble.cancelSize, height: Design.Bubble.barMaxHeight)
         .accessibilityLabel("Aufnahme abbrechen")
     }
 }
 
-/// The deflection as thin bars, growing from the centre in both directions.
 private struct Bars: View {
     let levels: [Float]
 
@@ -114,9 +103,7 @@ private struct Bars: View {
     }
 }
 
-/// No audio arrives while transcribing, so a wave runs through the same bars —
-/// otherwise the bubble looks frozen.
-private struct SweepingBars: View {
+private struct TranscribingSweep: View {
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
             let time = context.date.timeIntervalSinceReferenceDate

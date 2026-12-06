@@ -1,12 +1,11 @@
+import Carbon.HIToolbox
 import Foundation
 
-/// The key chord that starts and ends a toggle recording. Unlike the hold keys
-/// it is swallowed outright, so it needs a modifier: a bare key would be taken
-/// away from every app.
+/// Swallowed outright, unlike the hold keys, so it needs a modifier: a bare key
+/// would be taken away from every app.
 public struct ToggleShortcut: Equatable, Sendable {
     public enum Invalid: Error, Equatable {
         case missingModifier
-        /// Only ever produces `flagsChanged`, which the tap does not see.
         case modifierOnly
     }
 
@@ -24,7 +23,7 @@ public struct ToggleShortcut: Equatable, Sendable {
 
     /// Control+Esc: Command+Esc is taken by the system, Option+Esc opens word
     /// completion in text fields.
-    public static let controlEsc = ToggleShortcut(validKeyCode: 53, modifiers: .control)
+    public static let controlEsc = ToggleShortcut(validKeyCode: UInt16(kVK_Escape), modifiers: .control)
 
     private init(validKeyCode: UInt16, modifiers: HotkeyModifiers) {
         self.keyCode = validKeyCode

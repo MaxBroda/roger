@@ -1,19 +1,13 @@
 import Foundation
 
-/// The dictionary Roger starts with — aimed at German dictation about software
-/// development.
-///
-/// The misheard forms follow how a German-listening model breaks up an English
-/// name: `Claude` sounds like `Cloud` or `klaut`, abbreviations arrive as
-/// syllables. Plus English words from UIs (`Term`, `not set`) and fixed phrases
-/// (`Edge Case`) that sit inside a German sentence.
+/// Misheard forms follow how a German-listening model breaks up English names:
+/// `Claude` as `Cloud` or `klaut`, abbreviations as syllables.
 public enum DictionarySeed {
     public static var entries: [DictionaryEntry] {
         (terms.compactMap { DictionaryEntry(written: $0) }
             + corrections.compactMap { DictionaryEntry(written: $0.write, heard: $0.hear) })
     }
 
-    /// Terms: drive the biasing and fix the spelling.
     static let terms = [
         // Tools and services
         "Claude Code", "Anthropic", "Vercel", "Supabase", "GitHub", "Directus",
@@ -97,11 +91,8 @@ public enum DictionarySeed {
         "out of the box", "under the hood", "good to go", "state of the art",
     ]
 
-    /// Corrections: what Roger hears, and what he should write.
     static let corrections: [(hear: String, write: String)] = [
-        // Claude Code — by far the most common mix-up
-        // "cloud" alone rewrites every occurrence of the ordinary word too —
-        // accepted deliberately, see ``DictionaryRisk/commonWord(_:)``.
+        // Claude Code
         ("cloud", "Claude"),
         ("cloud code", "Claude Code"),
         ("klaut code", "Claude Code"),

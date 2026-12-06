@@ -1,8 +1,7 @@
 import Foundation
 
-/// The modifiers a shortcut is defined by. Caps Lock, Fn and the numeric pad
-/// flag are left out on purpose: arrow and function keys report Fn on their
-/// own, and Caps Lock is a state, not part of a chord.
+/// Without Caps Lock, Fn and the numeric pad flag: arrow and function keys report
+/// Fn on their own, and Caps Lock is a state, not part of a chord.
 public struct HotkeyModifiers: OptionSet, Hashable, Sendable {
     public let rawValue: Int
 

@@ -2,10 +2,6 @@ import Testing
 
 @testable import RogerCore
 
-/// The two bugs that actually bit in daily use (#1, #2) both lived in the hold
-/// key state machine, and both were fixed without a test. They only showed up
-/// after minutes of idling — which is why they are pinned down here instead of
-/// by hand.
 struct HoldKeyStateMachineTests {
     private let esc = HotkeyBinding.escHold
     private let f13 = HotkeyBinding(
@@ -19,8 +15,6 @@ struct HoldKeyStateMachineTests {
         return machine
     }
 
-    // MARK: - #2: tap disabled between keyDown and keyUp
-
     @Test func beendetDasDiktatWennDerTapMittenImDruckAusfällt() {
         var machine = machineHoldingEsc()
 
@@ -31,23 +25,19 @@ struct HoldKeyStateMachineTests {
         #expect(machine.isKeyDown == false)
     }
 
-    @Test func liestDasVerspäteteKeyUpNichtAlsNeuenDruck() {
+    @Test func liestDasVerspäteteKeyUpNichtAlsDruckUndNimmtDenNächstenAn() {
         var machine = machineHoldingEsc()
         _ = machine.handle(.tapDisabled)
 
-        // The keyUp of the long-released key arrives after the tap is back.
         let stale = machine.handle(.keyUp(keyCode: esc.keyCode, isSynthetic: false))
         #expect(!stale.effects.contains(.emit(.pressEnded)))
         #expect(machine.isKeyDown == false)
 
-        // And the next real press starts a dictation again.
         _ = machine.handle(.keyDown(keyCode: esc.keyCode, isAutorepeat: false, isSynthetic: false))
         #expect(machine.holdThresholdElapsed() == .emit(.pressBegan))
     }
 
-    // MARK: - Short press
-
-    @Test func spieltEinenKurzenDruckGenauEinmalNach() {
+    @Test func spieltEinenKurzenDruckGenauEinmalUndOhneSchleifeNach() {
         var machine = HoldKeyStateMachine(binding: esc)
 
         let down = machine.handle(
@@ -56,7 +46,6 @@ struct HoldKeyStateMachineTests {
         #expect(down.passesThrough == false)
         #expect(down.effects == [.startHoldTimer])
 
-        // Released before the threshold: no dictation, the press is replayed.
         let up = machine.handle(.keyUp(keyCode: esc.keyCode, isSynthetic: false))
         #expect(up.passesThrough == false)
         #expect(up.effects == [.cancelHoldTimer, .replayShortPress])
@@ -64,8 +53,6 @@ struct HoldKeyStateMachineTests {
         machine.expectReplay()
         machine.expectReplay()
 
-        // The replayed pair comes back through the tap and passes without being
-        // read as a fresh press — otherwise it loops forever.
         let replayDown = machine.handle(
             .keyDown(keyCode: esc.keyCode, isAutorepeat: false, isSynthetic: true)
         )
@@ -93,14 +80,11 @@ struct HoldKeyStateMachineTests {
         #expect(machine.isKeyDown == false)
     }
 
-    // MARK: - Replays that never come back
-
-    @Test func schlucktNachDemResetKeinenEchtenDruckMehr() {
+    @Test func schlucktNachDemResetKeinenEchtenDruckMehrWennReplaysVerlorenGehen() {
         var machine = HoldKeyStateMachine(binding: esc)
         machine.expectReplay()
         machine.expectReplay()
 
-        // Both replayed events are lost on the way back.
         machine.replayResetElapsed()
         #expect(machine.pendingReplays == 0)
 
@@ -122,8 +106,6 @@ struct HoldKeyStateMachineTests {
         #expect(machine.pendingReplays == 0)
         #expect(machine.isKeyDown == false)
     }
-
-    // MARK: - Rebind
 
     @Test func beendetDasDiktatBeimUmbindenWährendDieTasteGehaltenWird() {
         var machine = machineHoldingEsc()
@@ -161,8 +143,6 @@ struct HoldKeyStateMachineTests {
         #expect(up.effects == [.cancelHoldTimer])
     }
 
-    // MARK: - Hold threshold
-
     @Test func meldetDenDruckbeginnNurEinmal() {
         var machine = machineHoldingEsc()
         #expect(machine.holdThresholdElapsed() == nil)
@@ -173,11 +153,8 @@ struct HoldKeyStateMachineTests {
         _ = machine.handle(.keyDown(keyCode: esc.keyCode, isAutorepeat: false, isSynthetic: false))
         _ = machine.handle(.keyUp(keyCode: esc.keyCode, isSynthetic: false))
 
-        // The timer fired late, after the key was already released.
         #expect(machine.holdThresholdElapsed() == nil)
     }
-
-    // MARK: - Modifiers
 
     @Test func lässtEscMitModifierOhneTimerDurch() {
         var machine = HoldKeyStateMachine(binding: esc)
@@ -189,12 +166,11 @@ struct HoldKeyStateMachineTests {
         #expect(machine.holdThresholdElapsed() == nil)
     }
 
-    @Test func lässtEinKeyUpOhneEigenenDruckOhneReplayDurch() {
+    @Test func lässtDasKeyUpOhneReplayDurchWennControlZuerstLosgelassenWird() {
         var machine = HoldKeyStateMachine(binding: esc)
         _ = machine.handle(
             .keyDown(keyCode: esc.keyCode, modifiers: .control, isAutorepeat: false, isSynthetic: false)
         )
-        // Control released first: the Esc release arrives without a modifier.
         let up = machine.handle(.keyUp(keyCode: esc.keyCode, isSynthetic: false))
         #expect(up == .pass)
     }
@@ -230,8 +206,6 @@ struct HoldKeyStateMachineTests {
         #expect(down.effects == [.startHoldTimer])
     }
 
-    // MARK: - Suspended
-
     @Test func lässtImPausiertenZustandAllesDurch() {
         var machine = HoldKeyStateMachine(binding: esc)
         #expect(machine.setSuspended(true) == [.cancelHoldTimer])
@@ -250,7 +224,6 @@ struct HoldKeyStateMachineTests {
         #expect(effects.contains(.emit(.pressEnded)))
         #expect(machine.isDictating == false)
 
-        // The release of the key that was held passes to the app.
         #expect(machine.handle(.keyUp(keyCode: esc.keyCode, isSynthetic: false)) == .pass)
     }
 

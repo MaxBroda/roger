@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// A button with travel instead of effect: pressing moves the face down by
-/// exactly the shadow height and the shadow disappears.
 struct FieldButtonStyle: ButtonStyle {
     enum Role {
         case primary
@@ -29,8 +27,6 @@ struct FieldButtonStyle: ButtonStyle {
             }
             .offset(y: pressed ? depth : 0)
             .background(alignment: .bottom) {
-                // A second, lower body in the dark variant of the button colour —
-                // not a blurred drop shadow.
                 RoundedRectangle(cornerRadius: Design.Radius.sm, style: .continuous)
                     .fill(shadow)
                     .padding(.top, depth)
@@ -75,7 +71,6 @@ extension View {
     }
 }
 
-/// A button without a housing, where a full one would overwhelm the row.
 struct GhostButtonStyle: ButtonStyle {
     var tint: Color = Design.Palette.controlText
 

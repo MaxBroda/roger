@@ -3,8 +3,6 @@ import Testing
 
 @testable import RogerCore
 
-/// The correction pass is where a bug does silent damage: it rewrites text that
-/// nobody compares against the original again.
 struct TextCorrectorTests {
     private func corrector(_ entries: [(write: String, hear: String)]) -> TextCorrector {
         let dictionary = PhraseDictionary(
@@ -26,7 +24,6 @@ struct TextCorrectorTests {
         #expect(subject.apply(to: "cloud  code läuft").text == "Claude Code läuft")
     }
 
-    /// The case it is all about: the rule may only fire on the *complete* pattern.
     @Test func lässtEchteWörterInRuhe() {
         let subject = corrector([("Claude Code", "cloud code")])
         #expect(subject.apply(to: "Cloudflare ist ein CDN").text == "Cloudflare ist ein CDN")
@@ -64,8 +61,6 @@ struct TextCorrectorTests {
     }
 
     @Test func ersetzterTextWirdNichtErneutAngefasst() {
-        // `Code` as its own term must not touch the `Code` that `Claude Code`
-        // just produced.
         let dictionary = PhraseDictionary(entries: [
             DictionaryEntry(written: "Claude Code", heard: "cloud code")!,
             DictionaryEntry(written: "CODE")!,
@@ -102,11 +97,6 @@ struct TextCorrectorTests {
         }
     }
 
-    /// `cloud` alone and `cloud code` coexist in the seed — the longer pattern
-    /// has to keep winning, or `cloud code` would come out half-corrected.
-    /// The second line is the accepted trade-off, not a regression: an
-    /// ordinary "cloud" is deliberately rewritten too, see
-    /// ``DictionaryRisk/commonWord(_:)``.
     @Test func cloudUndCloudCodeKollidierenNichtImVollständigenWörterbuch() {
         let subject = TextCorrector(rules: PhraseDictionary(entries: DictionarySeed.entries).rules)
         #expect(subject.apply(to: "ich starte cloud code").text == "ich starte Claude Code")
@@ -116,12 +106,10 @@ struct TextCorrectorTests {
 
 struct DictionaryEntryTests {
     @Test func verwirftReineSchreibweisenPaare() {
-        // `Pull Requests` already covers this as a term.
         #expect(DictionaryEntry(written: "Pull Requests", heard: "pull requests") == nil)
     }
 
-    @Test func erlaubtAbweichendeWortzahl() {
-        // A single-word term never finds the split form — a real pair.
+    @Test func erlaubtGetrennteVerhörformFürEinwortBegriff() {
         #expect(DictionaryEntry(written: "Raycast", heard: "ray cast") != nil)
     }
 
@@ -194,16 +182,12 @@ struct PhraseDictionaryTests {
 
     @Test func dasBeispielwörterbuchIstInSichSauber() {
         let entries = DictionarySeed.entries
-        // No entry gets lost when the invariants are checked.
         #expect(entries.count == DictionarySeed.terms.count + DictionarySeed.corrections.count)
-        // And none displaces another.
         #expect(PhraseDictionary(entries: entries).entries.count == entries.count)
     }
 }
 
-/// The dictionary file is a promise: it should be editable in a text editor.
-/// These tests pin down what that means.
-struct DictionaryFileTests {
+struct HandEditableDictionaryFileTests {
     private func decode(_ json: String) throws -> [DictionaryEntry] {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601

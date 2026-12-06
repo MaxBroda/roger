@@ -1,8 +1,7 @@
 import Foundation
 
-/// A non-empty, trimmed dictation text. The invariant lives in the initialiser;
-/// `nil` means "nothing was spoken", not an error — errors go through
-/// ``RogerError``.
+/// A non-empty, trimmed dictation text. `nil` from the initialiser means nothing
+/// was spoken, not an error.
 public struct Transcript: Equatable, Sendable, CustomStringConvertible {
     public let text: String
 
@@ -12,7 +11,7 @@ public struct Transcript: Equatable, Sendable, CustomStringConvertible {
         self.text = trimmed
     }
 
-    /// For formatters that rewrite the text without emptying it.
+    /// Keeps the old text if the new one is empty.
     public func replacingText(_ newText: String) -> Transcript {
         Transcript(newText) ?? self
     }

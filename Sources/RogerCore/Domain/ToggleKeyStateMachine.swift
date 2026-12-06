@@ -1,11 +1,7 @@
+import Carbon.HIToolbox
 import Foundation
 
-/// The rules of ``ToggleKeyMonitor``, without the event tap — same split as
-/// ``HoldKeyStateMachine``.
-///
-/// No hold time and no replay: the shortcut acts on key down and is never given
-/// back. While a toggle recording runs, plain Esc is taken as the cancel key,
-/// whatever key push-to-talk is bound to.
+/// The rules of ``ToggleKeyMonitor``, without the event tap.
 public struct ToggleKeyStateMachine: Sendable {
     public enum Input: Sendable {
         case keyDown(keyCode: UInt16, modifiers: HotkeyModifiers, isAutorepeat: Bool, isSynthetic: Bool)
@@ -28,14 +24,13 @@ public struct ToggleKeyStateMachine: Sendable {
         }
     }
 
-    static let escapeKeyCode: UInt16 = 53
+    static let escapeKeyCode = UInt16(kVK_Escape)
 
     private(set) var shortcut: ToggleShortcut
     private(set) var isCancelArmed = false
     private(set) var isSuspended = false
-    /// Keys whose press we took. Their repeats and release are ours too,
-    /// whatever the modifiers say by then — releasing Control before Esc must
-    /// not hand a lone Esc release to the app.
+    /// Keys whose press we took. Their repeats and release are ours too, whatever
+    /// the modifiers say by then, so Control released first leaves no lone Esc-up.
     private(set) var swallowedKeys: Set<UInt16> = []
 
     public init(shortcut: ToggleShortcut) {
@@ -79,8 +74,7 @@ public struct ToggleKeyStateMachine: Sendable {
         shortcut = newShortcut
     }
 
-    /// Keeps `isSuspended`: like the shortcut, it is set from outside and must
-    /// survive the restart of the tap.
+    /// Keeps `isSuspended`: it is set from outside and must survive a tap restart.
     public mutating func reset() {
         isCancelArmed = false
         swallowedKeys.removeAll()

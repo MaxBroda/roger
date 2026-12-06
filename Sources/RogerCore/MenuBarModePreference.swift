@@ -1,9 +1,7 @@
 import Foundation
 
-/// Regular app (Dock icon, app switcher, window on launch) or menu bar only —
-/// there the key works and the window arrives on request.
-///
-/// `@unchecked Sendable`: `UserDefaults` is thread-safe but not annotated as such.
+/// Menu bar only: no Dock icon or window on launch; the window opens on request.
+// `UserDefaults` is thread-safe but not annotated `Sendable`.
 public struct MenuBarModePreference: @unchecked Sendable {
     private static let key = "com.mbr.roger.menuBarOnly"
 
@@ -13,7 +11,7 @@ public struct MenuBarModePreference: @unchecked Sendable {
         self.defaults = defaults
     }
 
-    /// Default is the regular app — the first launch should show something.
+    /// Off by default, so the first launch shows a window.
     public var isMenuBarOnly: Bool {
         defaults.bool(forKey: Self.key)
     }

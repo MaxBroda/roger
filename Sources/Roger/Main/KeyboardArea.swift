@@ -1,9 +1,8 @@
 import SwiftUI
 
 extension View {
-    /// Registers an area of the main window's Tab order and draws its focus
-    /// highlight. Option actions should read state when they run, not when the
-    /// view renders: they are re-registered only when ids or enabled flags change.
+    /// Option actions must read state when they run: they are re-registered only
+    /// when ids or enabled flags change.
     func keyboardArea(
         _ area: FocusArea,
         options: [KeyboardOption],
@@ -13,15 +12,13 @@ extension View {
         modifier(KeyboardAreaModifier(area: area, options: options, cornerRadius: cornerRadius, outset: outset))
     }
 
-    /// A scrolling list as one area: the arrow keys scroll it, nothing gets
-    /// selected. Available only while `isActive`, so an empty list is skipped.
+    /// Arrow keys scroll, nothing gets selected; an inactive area is skipped in the Tab order.
     func keyboardScrollArea(_ area: FocusArea, isActive: Bool = true) -> some View {
         modifier(KeyboardScrollModifier(area: area, isActive: isActive))
     }
 
-    /// Marks the option the cursor of `area` stands on. The id doubles as scroll
-    /// target. `inside` draws the mark within the option, for controls that
-    /// clip their edges, such as a segmented switch.
+    /// The id doubles as scroll target. `inside` draws the mark within the option,
+    /// for controls that clip their edges.
     func keyboardOption(
         _ id: String,
         in area: FocusArea,
@@ -64,9 +61,7 @@ private struct KeyboardScrollModifier: ViewModifier {
     let area: FocusArea
     let isActive: Bool
 
-    /// About two log lines: small enough to read along, large enough that a
-    /// held key does not crawl.
-    private static let step: CGFloat = 48
+    private static let scrollStepPoints: CGFloat = 48
 
     @Environment(MainWindowNavigation.self) private var navigation: MainWindowNavigation?
     @State private var position = ScrollPosition(edge: .top)
@@ -99,7 +94,7 @@ private struct KeyboardScrollModifier: ViewModifier {
             return
         }
         navigation?.register(area, .scroll { lines in
-            let target = min(max(0, offset + CGFloat(lines) * Self.step), maxOffset)
+            let target = min(max(0, offset + CGFloat(lines) * Self.scrollStepPoints), maxOffset)
             position.scrollTo(y: target)
         })
     }
@@ -117,8 +112,6 @@ private struct KeyboardOptionMark: ViewModifier {
         content.overlay {
             if navigation?.isCursor(on: id, in: area) == true {
                 if inside {
-                    // A tint as well as the line: inside a switch whose active
-                    // segment is already amber, a thin outline alone gets lost.
                     RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                         .fill(Design.Palette.accentAmber.opacity(Design.Focus.cursorTint))
                         .overlay {

@@ -1,10 +1,7 @@
+import Carbon.HIToolbox
 import Foundation
 
-/// Remembers the second, LLM-cleanup push-to-talk key across launches — same
-/// shape as ``HotkeyPreference``, kept as its own small store rather than
-/// teaching that one about roles.
-///
-/// `@unchecked Sendable`: `UserDefaults` is thread-safe but not annotated as such.
+// `UserDefaults` is thread-safe but not annotated `Sendable`.
 public struct LLMHotkeyPreference: @unchecked Sendable {
     private static let keyCodeKey = "com.mbr.roger.llmHotkey.keyCode"
     private static let thresholdKey = "com.mbr.roger.llmHotkey.holdMilliseconds"
@@ -15,16 +12,9 @@ public struct LLMHotkeyPreference: @unchecked Sendable {
         self.defaults = defaults
     }
 
-    /// F13 — a placeholder the user can freely rebind in Settings; chosen because
-    /// it has no default job and, unlike a modifier key, generates a real
-    /// `keyDown`/`keyUp` that `HoldKeyMonitor`'s tap actually sees. A modifier
-    /// (Command, Option, Control, Shift, Caps Lock, Fn) only ever produces
-    /// `flagsChanged`, which the tap does not listen for — pickable in
-    /// `HotkeyRecorder` (which does watch `flagsChanged`), but silently inert at
-    /// dictation time. That mismatch is a pre-existing gap in `HoldKeyMonitor`,
-    /// not something to paper over with a "safer" default alone.
+    /// F13 has no job of its own and, unlike a modifier, emits real key events.
     public static let defaultBinding = HotkeyBinding(
-        keyCode: 105,
+        keyCode: UInt16(kVK_F13),
         holdThreshold: .milliseconds(220),
         replaysShortPress: true
     )

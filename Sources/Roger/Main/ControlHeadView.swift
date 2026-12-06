@@ -1,8 +1,6 @@
 import RogerCore
 import SwiftUI
 
-/// The control head: what Roger is doing, how loud it comes in, and the two
-/// buttons that drive it by hand.
 struct ControlHeadView: View {
     let app: RogerApp
 
@@ -93,8 +91,6 @@ struct ControlHeadView: View {
 
             Spacer()
 
-            // Wider than the row's own spacing: four readings pressed together
-            // read as one number with three suffixes.
             HStack(spacing: Design.Space.xxl) {
                 Readout(value: app.history.lifetimeWords.formatted(), caption: "Wörter")
                 Readout(value: app.history.records.count.formatted(), caption: "Diktate")
@@ -105,9 +101,7 @@ struct ControlHeadView: View {
     }
 }
 
-/// Its own view because the bands arrive some fifty times a second: if the
-/// control head read them, SwiftUI would re-evaluate buttons, status line and
-/// counter just as often.
+/// Own view, so the bands (about 50 updates/s) do not re-evaluate the whole control head.
 private struct MeterPanel: View {
     let app: RogerApp
 
@@ -118,7 +112,6 @@ private struct MeterPanel: View {
         .frame(width: width)
     }
 
-    /// Fixed width — a level meter that rescales when you drag the window is none.
     private var width: CGFloat {
         let bars = CGFloat(Design.Meter.barCount) * Design.Meter.barWidth
         let gaps = CGFloat(Design.Meter.barCount - 1) * Design.Meter.barGap

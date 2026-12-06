@@ -2,9 +2,6 @@ import Foundation
 import os
 import Observation
 
-/// Owns the dictionary: holds it in memory, writes it to disk and reads it back
-/// when the file changes from outside. On the MainActor, because every change
-/// comes from a user action.
 @MainActor
 @Observable
 public final class DictionaryStore {
@@ -13,7 +10,6 @@ public final class DictionaryStore {
     /// Kept around because every rule carries a compiled regular expression.
     public private(set) var rules: [RewriteRule]
 
-    /// The context list for recognition hangs off this.
     public var onChange: ((PhraseDictionary) -> Void)?
 
     public let fileURL: URL
@@ -84,8 +80,6 @@ public final class DictionaryStore {
         commit()
     }
 
-    /// Re-reads the file and discards what was in memory — editing the dictionary
-    /// in an editor shows up in the window without a relaunch.
     public func reloadFromDisk() {
         switch file.load() {
         case .missing:
@@ -136,8 +130,7 @@ public final class DictionaryStore {
             FileLog.logger.error("Writing \(self.fileURL.path, privacy: .public) failed: \(error, privacy: .public)")
             if backup != nil { fileProblem = .unreadable }
         }
-        // The watcher reports our own write too — without this mark every change
-        // would drag a pointless reload behind it.
+        // The watcher reports our own write too; this mark keeps it from reloading.
         lastWrittenAt = file.modificationDate
     }
 

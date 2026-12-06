@@ -2,35 +2,26 @@ import AVFAudio
 import Accelerate
 import Foundation
 
-/// Splits audio into frequency bands: every bar stays in place and shows its own
-/// range — fundamentals on the left, sibilants on the right. Instantiable because
-/// the FFT plan and the smoothed previous levels outlive the call.
+/// Splits audio into fixed frequency bands, fundamentals left, sibilants right.
 public final class SpectrumAnalyzer {
     /// Below is rumble, above it speech carries too little energy.
-    private static let lowestFrequency: Float = 90
-    private static let highestFrequency: Float = 7_000
+    private static let lowestFrequencyHz: Float = 90
+    private static let highestFrequencyHz: Float = 7_000
 
     private static let floorDecibels: Float = -78
     private static let ceilingDecibels: Float = -24
     /// Below 1 lifts quiet bands without clipping the loud ones.
     private static let curve: Float = 0.62
 
-    /// Levels rise fast and fall back slowly — without the afterglow the display
-    /// flickers, with too much it feels sluggish. At 0.88 a bar takes about
-    /// 290 ms to fall back to a third: speech runs at four to seven syllables a
-    /// second, and a faster fall makes the bars read as fast-forwarded.
+    /// About 290 ms to fall to a third: at four to seven syllables a second, a
+    /// faster fall reads as fast-forwarded, a slower one as sluggish.
     private static let decay: Float = 0.88
-    /// Weight of the previous level on the way up. Not zero, because a headset
-    /// mic rides its own automatic gain: single-frame spikes would snap the bar
-    /// to full height. At 0.55 a bar still reaches nine tenths of a step within
-    /// about 130 ms — an onset still reads as immediate.
+    /// Not zero because a headset mic rides its own gain and spikes would snap the
+    /// bar to full height; nine tenths of a step still arrive within about 130 ms.
     private static let attack: Float = 0.55
 
-    /// Analyses per second. Chunk sizes differ per device — the built-in mic
-    /// delivers 10 ms, a Bluetooth headset 20 ms — and without a fixed rate the
-    /// bars would rise and decay at the speed of whatever device is recording.
-    /// Thirty is above what the eye resolves as separate steps and leaves each
-    /// step long enough to be seen.
+    /// Fixed because chunk sizes differ per device (10 ms built-in, 20 ms Bluetooth)
+    /// and the bars would otherwise move at the device's pace.
     private static let framesPerSecond: Double = 30
 
     private let fftSize: Int
@@ -41,16 +32,15 @@ public final class SpectrumAnalyzer {
 
     private var levels: [Float]
     private var samples: [Float]
-    /// The last `fftSize` samples, oldest at ``ringIndex``. A full window every
-    /// time: a short chunk padded with silence would land in the rising flank of
-    /// the Hann window, where the same speech reads as a whisper.
+    /// The last `fftSize` samples, oldest at ``ringIndex``. A full window every time:
+    /// a chunk padded with silence lands in the Hann window's flank and reads as a whisper.
     private var ring: [Float]
     private var ringIndex = 0
     private var samplesSinceAnalysis = 0
 
     public var bandCount: Int { bandBins.count }
 
-    /// - Returns: `nil` if the requested FFT size is not a power of two.
+    /// - Returns: `nil` if `bandCount` is not positive or `fftSize` not a power of two.
     public init?(bandCount: Int, sampleRate: Double, fftSize: Int = 1024) {
         guard bandCount > 0, fftSize > 0, fftSize & (fftSize - 1) == 0 else { return nil }
         let log2n = vDSP_Length(log2(Double(fftSize)))
@@ -69,19 +59,14 @@ public final class SpectrumAnalyzer {
         self.ring = Array(repeating: 0, count: fftSize)
     }
 
-    /// One level between 0 and 1 per band. Every chunk feeds the window, but the
-    /// levels only move once ``hopSize`` fresh samples have arrived — otherwise
-    /// the previous ones come back unchanged.
+    /// One level in 0…1 per band. Levels move only once ``hopSize`` fresh samples arrived.
     public func analyze(_ chunk: AudioChunk) -> [Float] {
         guard append(from: chunk.buffer) else { return levels }
         guard samplesSinceAnalysis >= hopSize else { return levels }
-        // Keep the remainder instead of clearing it: chunk sizes are no multiple
-        // of the hop, and dropping it would quantise the rate to the chunk grid
-        // — 10 ms as well as 20 ms chunks would then analyse every 40 ms instead
-        // of every 33 ms. Surplus beyond one hop is gone either way, because a
-        // chunk yields at most one analysis.
+        // Keep the remainder: chunks are no multiple of the hop, and dropping it
+        // would snap the rate to the chunk grid (every 40 ms instead of 33 ms).
         samplesSinceAnalysis %= hopSize
-        copyWindow()
+        unrollRing()
 
         var windowed = [Float](repeating: 0, count: fftSize)
         vDSP.multiply(samples, window, result: &windowed)
@@ -104,15 +89,12 @@ public final class SpectrumAnalyzer {
         return levels
     }
 
-    /// Appends a chunk to the ring buffer. Both sample formats, because the
-    /// Speech framework names float or integer buffers as preferred depending on
-    /// the model.
+    /// Both sample formats: the Speech framework prefers float or int16 depending on the model.
     private func append(from buffer: AVAudioPCMBuffer) -> Bool {
         let frames = Int(buffer.frameLength)
         guard frames > 0 else { return false }
 
-        // More than one window in a single chunk: only the tail is still audible
-        // by the time it is drawn.
+        // Of more than one window in a chunk, only the tail is still audible when drawn.
         let used = min(frames, fftSize)
         let offset = frames - used
 
@@ -135,8 +117,8 @@ public final class SpectrumAnalyzer {
         return true
     }
 
-    /// Unrolls the ring into ``samples``, oldest first.
-    private func copyWindow() {
+    /// Into ``samples``, oldest first.
+    private func unrollRing() {
         let head = fftSize - ringIndex
         for index in 0..<head { samples[index] = ring[ringIndex + index] }
         for index in 0..<ringIndex { samples[head + index] = ring[index] }
@@ -185,11 +167,11 @@ public final class SpectrumAnalyzer {
     private static func bandBins(count: Int, sampleRate: Double, fftSize: Int) -> [Range<Int>] {
         let binWidth = Float(sampleRate) / Float(fftSize)
         let highestBin = fftSize / 2
-        let ratio = highestFrequency / lowestFrequency
+        let ratio = highestFrequencyHz / lowestFrequencyHz
 
         return (0..<count).map { index in
-            let lower = lowestFrequency * pow(ratio, Float(index) / Float(count))
-            let upper = lowestFrequency * pow(ratio, Float(index + 1) / Float(count))
+            let lower = lowestFrequencyHz * pow(ratio, Float(index) / Float(count))
+            let upper = lowestFrequencyHz * pow(ratio, Float(index + 1) / Float(count))
             let lowerBin = min(max(Int(lower / binWidth), 1), highestBin - 1)
             // At least one bin per band: at the bottom the edges sit closer than
             // the resolution, and the bars would stay silent.

@@ -2,8 +2,6 @@ import AppKit
 import RogerCore
 import SwiftUI
 
-/// The dictionary: add, edit, delete, search. Both entry kinds share one form —
-/// they differ in a single field.
 struct DictionaryPanelView: View {
     let store: DictionaryStore
     let query: String
@@ -74,8 +72,8 @@ struct DictionaryPanelView: View {
                 HStack(spacing: Design.Space.md) {
                     Button(draft.editingID == nil ? "Hinzufügen" : "Speichern") { commit() }
                         .fieldButton(.secondary, compact: true)
-                        .disabled(provisional == nil)
-                        .opacity(provisional == nil ? Design.Emphasis.disabled : 1)
+                        .disabled(saveableEntry == nil)
+                        .opacity(saveableEntry == nil ? Design.Emphasis.disabled : 1)
                         .keyboardOption("commit", in: .entryButtons)
 
                     if draft.editingID != nil {
@@ -87,28 +85,27 @@ struct DictionaryPanelView: View {
                 .keyboardArea(.entryButtons, options: entryButtonOptions, outset: Design.Space.xs)
             }
 
-            hints
+            liveRiskHints
         }
         .padding(Design.Space.lg)
     }
 
     private var entryButtonOptions: [KeyboardOption] {
-        var options = [KeyboardOption(id: "commit", isEnabled: provisional != nil) { commit() }]
+        var options = [KeyboardOption(id: "commit", isEnabled: saveableEntry != nil) { commit() }]
         if draft.editingID != nil {
             options.append(KeyboardOption(id: "cancel") { draft = Draft() })
         }
         return options
     }
 
-    /// While typing — after saving the warning would come too late.
     @ViewBuilder
-    private var hints: some View {
-        if let provisional {
+    private var liveRiskHints: some View {
+        if let saveableEntry {
             VStack(alignment: .leading, spacing: Design.Space.xs) {
-                ForEach(provisional.risks, id: \.self) { risk in
+                ForEach(saveableEntry.risks, id: \.self) { risk in
                     warning(risk.message)
                 }
-                if let existing = store.dictionary.conflict(with: provisional) {
+                if let existing = store.dictionary.conflict(with: saveableEntry) {
                     warning("Für dieses Muster gibt es schon einen Eintrag: »\(existing.written.text)«. Er wird ersetzt.")
                 }
             }
@@ -188,11 +185,10 @@ struct DictionaryPanelView: View {
         NSWorkspace.shared.activateFileViewerSelecting([store.fileURL])
     }
 
-    /// The entry as the form currently stands; `nil` means not saveable yet.
-    private var provisional: DictionaryEntry? { draft.entry() }
+    private var saveableEntry: DictionaryEntry? { draft.entry() }
 
     private func commit() {
-        guard let entry = provisional else { return }
+        guard let entry = saveableEntry else { return }
         store.upsert(entry)
         draft = Draft()
     }

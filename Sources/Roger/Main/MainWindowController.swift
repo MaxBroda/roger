@@ -1,9 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// The main window. Transparent title bar, system title off — the window draws
-/// its own lettering, because a grey system title on an olive front panel looks
-/// like a sticker.
 @MainActor
 final class MainWindowController: NSObject, NSWindowDelegate {
     private let app: RogerApp
@@ -11,9 +8,6 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     private var window: NSWindow?
     private var keyboardMonitor: KeyboardNavigationMonitor?
 
-    /// Drives the activation policy: in menu-bar-only mode Roger has to become a
-    /// regular app *before* being ordered front, or the window gets no keyboard
-    /// focus.
     var onVisibilityWillChange: ((Bool) -> Void)?
 
     init(app: RogerApp) {
@@ -23,13 +17,10 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     var isVisible: Bool { window?.isVisible == true }
     var isKey: Bool { window?.isKeyWindow == true }
 
-    /// ⌘1 to ⌘3: only for the key window, so unlike `present(_:)` it never
-    /// opens or fronts anything.
     func switchTab(_ tab: MainWindowTab) {
         guard isKey else { return }
         navigation.tab = tab
-        // The new tab's areas register when its views appear, after this run
-        // of the event loop.
+        // The new tab's areas register on appear, after this run loop pass.
         Task { @MainActor [navigation] in navigation.focusFirstArea() }
     }
 
@@ -54,8 +45,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         window.isMovableByWindowBackground = true
         window.isReleasedWhenClosed = false
         window.minSize = NSSize(width: 780, height: 540)
-        // System appearance nailed to dark, or light standard controls — scrollers,
-        // focus rings, menus — flash inside the housing.
+        // Otherwise light system controls (scrollers, menus) flash inside the dark window.
         window.appearance = NSAppearance(named: .darkAqua)
         window.backgroundColor = NSColor(Design.Palette.background)
         window.contentView = NSHostingView(
@@ -77,14 +67,8 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         window.makeKeyAndOrderFront(nil)
     }
 
-    /// A closed window is dropped rather than kept for the next `present(_:)`.
-    /// The `NSHostingView` keeps observing `RogerApp` and keeps running whatever
-    /// animation is in flight for as long as it exists — a window nobody can see
-    /// went on costing a frame's work for the rest of the session.
-    ///
-    /// Deferred: AppKit is still walking this window's view tree while the
-    /// notification runs. `autoreleasepool` drops the SwiftUI tree right there
-    /// instead of at the next AppKit event, the same reason ``HUDPanel`` uses one.
+    /// Deferred: AppKit still walks the view tree during this call. `autoreleasepool` frees
+    /// the SwiftUI tree now instead of at the next AppKit event.
     func windowWillClose(_ notification: Notification) {
         onVisibilityWillChange?(false)
         navigation.query = ""

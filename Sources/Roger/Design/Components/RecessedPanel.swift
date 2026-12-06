@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// A recessed surface from two flat tones and a hairline — a punched sheet
-/// metal window, not a gradient.
 struct RecessedPanel<Content: View>: View {
     private let label: String?
     private let padding: CGFloat
@@ -20,8 +18,7 @@ struct RecessedPanel<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let label {
-                // The label keeps its own inset: with `padding: 0` — lists that
-                // scroll to the edge — it would stick to the frame.
+                // Own inset, so the label does not touch the frame when `padding` is 0.
                 EquipmentLabel(label)
                     .padding(.horizontal, Design.Space.lg)
                     .padding(.top, Design.Space.md)

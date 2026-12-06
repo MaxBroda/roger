@@ -2,19 +2,14 @@ import AppKit
 import RogerCore
 import SwiftUI
 
-/// The settings tab of the main window: the key, the language model and how
-/// Roger runs. History and dictionary have their own tabs.
 struct SettingsView: View {
     let app: RogerApp
 
     @Environment(MainWindowNavigation.self) private var navigation: MainWindowNavigation?
 
-    /// A list instead of a slider, because only a narrow band makes sense: below
-    /// 150 ms normal typing starts a recording, above 400 ms the key feels slow.
-    private static let thresholds = [150, 200, 220, 280, 350, 450]
+    /// A list, not a slider: shorter holds trigger while typing, longer ones make the key feel slow.
+    private static let holdThresholdChoicesMs = [150, 200, 220, 280, 350, 450]
 
-    /// Fine enough to land on a speed that feels right, coarse enough that
-    /// reaching the other end of the band does not take forty clicks.
     private static let typingSpeedStep = 5
 
     var body: some View {
@@ -31,8 +26,7 @@ struct SettingsView: View {
                     filesPanel.id(SettingsPanel.files)
                 }
             }
-            // No anchor: scroll only as far as needed. The panel first, then the
-            // option under the cursor, which a tall panel (Mikrofon) can hide.
+            // Panel first, then the cursor option, which a tall panel can hide.
             .onChange(of: navigation?.focus) { _, focus in
                 guard case .settings(let panel) = focus else { return }
                 withAnimation(Design.Motion.indicate) { proxy.scrollTo(panel) }
@@ -60,7 +54,7 @@ struct SettingsView: View {
                     label: KeyNames.name(of: app.hotkey.keyCode),
                     excludedKeyCode: app.llmCleanupEnabled ? app.llmHotkey.keyCode : nil,
                     onArmedChange: app.setRecorderArmed,
-                    keyboardID: "ptt.change"
+                    armingOptionID: "ptt.change"
                 ) { code, _ in
                     app.rebindHotkey(
                         to: HotkeyBinding(
@@ -75,7 +69,7 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: Design.Space.sm) {
                     EquipmentLabel("Haltezeit")
                     HStack(spacing: Design.Space.xs) {
-                        ForEach(Self.thresholds, id: \.self) { milliseconds in
+                        ForEach(Self.holdThresholdChoicesMs, id: \.self) { milliseconds in
                             thresholdButton(milliseconds)
                         }
                     }
@@ -88,7 +82,7 @@ struct SettingsView: View {
         }
         .keyboardArea(
             .settings(.pushToTalk),
-            options: [armRecorder("ptt.change")] + Self.thresholds.map { milliseconds in
+            options: [armRecorder("ptt.change")] + Self.holdThresholdChoicesMs.map { milliseconds in
                 KeyboardOption(id: "threshold.\(milliseconds)") { selectThreshold(milliseconds) }
             }
         )
@@ -148,7 +142,7 @@ struct SettingsView: View {
                     label: KeyNames.name(of: app.toggleShortcut),
                     requiresModifier: true,
                     onArmedChange: app.setRecorderArmed,
-                    keyboardID: "toggle.change"
+                    armingOptionID: "toggle.change"
                 ) { code, modifiers in
                     guard let shortcut = try? ToggleShortcut(keyCode: code, modifiers: modifiers) else { return }
                     app.rebindToggleShortcut(to: shortcut)
@@ -188,7 +182,7 @@ struct SettingsView: View {
                         label: KeyNames.name(of: app.llmHotkey.keyCode),
                         excludedKeyCode: app.hotkey.keyCode,
                         onArmedChange: app.setRecorderArmed,
-                        keyboardID: "llm.change"
+                        armingOptionID: "llm.change"
                     ) { code, _ in
                         app.rebindLLMHotkey(
                             to: HotkeyBinding(
@@ -268,12 +262,8 @@ struct SettingsView: View {
         .keyboardOption("lang.\(choice.id)", in: .settings(.language))
     }
 
-    // MARK: - Microphone
-
-    /// Available input devices are queried each time the settings view is
-    /// rendered — cheap, and picks up hot-plugged devices without observers.
     private var microphonePanel: some View {
-        let devices = app.availableInputDevices()
+        let devices = app.voiceCapableInputDevices()
         let hasBuiltIn = devices.contains { $0.transport == .builtIn }
         let selection = app.inputDeviceSelection
 
@@ -311,7 +301,7 @@ struct SettingsView: View {
                    !devices.contains(where: { $0.uid == uid }) {
                     missingDeviceNotice
                 }
-                if let dropped = app.droppedPinLabel {
+                if let dropped = app.droppedUnrecordablePinLabel {
                     droppedPinNotice(dropped)
                 }
                 systemInputHint
@@ -342,7 +332,7 @@ struct SettingsView: View {
         .keyboardArea(.settings(.microphone), options: microphoneOptions(devices: devices, hasBuiltIn: hasBuiltIn))
     }
 
-    /// The same rows as the panel, in the same order.
+    /// Must list the same rows as the panel, in the same order.
     private func microphoneOptions(devices: [InputDevice], hasBuiltIn: Bool) -> [KeyboardOption] {
         var options = [KeyboardOption(id: "mic.auto") { [app] in app.selectInputDevice(.automatic) }]
         if hasBuiltIn {
@@ -406,10 +396,7 @@ struct SettingsView: View {
         }
     }
 
-    /// A pinned device that is not connected has no row to be active on, so
-    /// without this the panel looks as if nothing were selected while Roger
-    /// records from somewhere else entirely. Named, because a UID tells the user
-    /// nothing about which device they once picked.
+    /// A disconnected pin has no row to mark active, so the panel would look as if nothing were selected.
     private var missingDeviceNotice: some View {
         let missing = app.pinnedInputDeviceLabel ?? "Gewähltes Mikrofon"
         let substitute = app.resolvedInputDevice()
@@ -423,9 +410,6 @@ struct SettingsView: View {
         .padding(.top, Design.Space.xs)
     }
 
-    /// A loopback device was pinned — from the outside that looked like Roger
-    /// being deaf, so the panel names the device rather than quietly moving the
-    /// setting.
     private func droppedPinNotice(_ label: String) -> some View {
         Text(
             """
@@ -439,10 +423,8 @@ struct SettingsView: View {
         .padding(.top, Design.Space.xs)
     }
 
-    /// The effect that looks like Roger's fault and is not: a Bluetooth headset
-    /// as the *system* input drops playback to mono the moment any program opens
-    /// it — the Sound pane's own level meter is enough. Shown only when Roger
-    /// itself records from somewhere else, so it explains rather than accuses.
+    /// A Bluetooth headset as system input drops playback to mono as soon as any program
+    /// opens it, even when Roger records from another device.
     @ViewBuilder
     private var systemInputHint: some View {
         if let systemDefault = app.systemDefaultInputDevice(),
@@ -496,7 +478,7 @@ struct SettingsView: View {
                     label: "Nur in der Menüleiste"
                 )
                 .keyboardOption("mode.menuBarOnly", in: .settings(.mode))
-                Text(modeExplanation)
+                Text(currentModeExplanation)
                     .textStyle(Design.Typography.timestamp)
                     .foregroundStyle(Design.Palette.textDim)
                     .fixedSize(horizontal: false, vertical: true)
@@ -520,8 +502,7 @@ struct SettingsView: View {
         ])
     }
 
-    /// Describes the state Roger *is* in — not the one the switch leads to.
-    private var modeExplanation: String {
+    private var currentModeExplanation: String {
         app.isMenuBarOnly
         ? """
           Roger liegt im Hintergrund: kein Dock-Symbol, kein Eintrag im \
@@ -577,8 +558,7 @@ struct SettingsView: View {
         TypingSpeed.range.contains(app.typingSpeed.wordsPerMinute + step)
     }
 
-    /// Reads the speed when it runs: the keyboard option is not rebuilt on
-    /// every change of the value.
+    /// Reads the speed when it runs: the keyboard option is not rebuilt on every change.
     private func changeTypingSpeed(by step: Int) {
         guard canChangeTypingSpeed(by: step) else { return }
         app.setTypingSpeed(TypingSpeed(wordsPerMinute: app.typingSpeed.wordsPerMinute + step))
@@ -639,8 +619,7 @@ struct SettingsView: View {
         ])
     }
 
-    /// The log has to be clearable without editing the file. The word count stays
-    /// — it is a tally, not a store.
+    /// Keeps the lifetime word count: it is a tally, not part of the log.
     private var clearHistoryRow: some View {
         HStack(spacing: Design.Space.md) {
             VStack(alignment: .leading, spacing: 2) {

@@ -1,18 +1,13 @@
 import Foundation
 
-/// A finished dictation as it appears in the log.
 public struct DictationRecord: Identifiable, Hashable, Sendable, Codable {
     public let id: UUID
     public let recordedAt: Date
     public let text: String
-    /// The transcript before the LLM cleanup pass touched it. `nil` for the
-    /// standard path — a model can lose content, so both versions stay
-    /// available when it ran (`docs/ideen.md` §1c).
+    /// The transcript before LLM cleanup; `nil` when cleanup did not run.
     public let rawText: String?
     public let corrections: [AppliedCorrection]
-    /// How long the key was held for this dictation. `nil` for entries written
-    /// before Roger measured it — a required field would fail the decode of
-    /// every one of them, and the log would silently start over empty.
+    /// `nil` for entries recorded before Roger measured the duration.
     public let duration: TimeInterval?
 
     public init(
@@ -44,10 +39,6 @@ public struct DictationRecord: Identifiable, Hashable, Sendable, Codable {
     }
 }
 
-/// The running week, stored rather than derived from `records` for the same
-/// reason as the word total: the log is capped at 500 entries, and a heavy week
-/// reaches that. Words and speech time rather than a finished saving, so a
-/// typing speed changed on Friday still applies to Monday.
 struct WeekTally: Codable, Sendable, Equatable {
     var weekStart: Date
     var words: Int
@@ -56,13 +47,8 @@ struct WeekTally: Codable, Sendable, Equatable {
     static let none = WeekTally(weekStart: .distantPast, words: 0, spokenSeconds: 0)
 }
 
-/// The totals are stored rather than derived: the log is capped, they are not
-/// meant to be.
 struct HistoryArchive: Codable, Sendable {
     var lifetimeWords: Int
-    /// Optional for the same reason as ``DictationRecord/duration``: archives
-    /// written before the saved-time stat exist, and a failed decode is
-    /// indistinguishable from a first launch.
     var week: WeekTally?
     var records: [DictationRecord]
 

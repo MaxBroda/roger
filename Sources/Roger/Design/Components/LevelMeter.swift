@@ -1,9 +1,7 @@
 import SwiftUI
 
-/// The level meter as an LED ladder, fed from the spectrum analysis. At rest a
-/// row of base dots stays lit so the panel reads as powered, not crashed.
 struct LevelMeter: View {
-    /// Level per band, 0…1 — finer than the ladder has bars.
+    /// Level per band, 0…1.
     let bands: [Float]
     var isLive: Bool
 

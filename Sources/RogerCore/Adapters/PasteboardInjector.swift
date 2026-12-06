@@ -1,11 +1,8 @@
 import AppKit
 import ApplicationServices
+import Carbon.HIToolbox
 import Foundation
 
-/// Puts the text on the pasteboard briefly and synthesises ⌘V. The detour is the
-/// only route that works everywhere — terminals, Electron apps and web text
-/// fields handle synthetic single keys unreliably. The previous contents are
-/// saved and written back.
 public struct PasteboardInjector: TextInjecting {
     /// Until the target app sees the new pasteboard.
     private let settleDelay: Duration
@@ -54,7 +51,7 @@ public struct PasteboardInjector: TextInjecting {
     }
 
     private static func postPasteShortcut() throws {
-        let vKeyCode: CGKeyCode = 9  // kVK_ANSI_V
+        let vKeyCode = CGKeyCode(kVK_ANSI_V)
         guard let source = CGEventSource(stateID: .combinedSessionState),
               let keyDown = CGEvent(keyboardEventSource: source, virtualKey: vKeyCode, keyDown: true),
               let keyUp = CGEvent(keyboardEventSource: source, virtualKey: vKeyCode, keyDown: false)
@@ -64,8 +61,7 @@ public struct PasteboardInjector: TextInjecting {
 
         keyDown.flags = .maskCommand
         keyUp.flags = .maskCommand
-        // At the HID end, not the session: Raycast, Spotlight and Alfred never see
-        // a session-side event, and the text would land behind them.
+        // HID end: Raycast, Spotlight and Alfred never see session-side events.
         keyDown.post(tap: .cghidEventTap)
         keyUp.post(tap: .cghidEventTap)
     }

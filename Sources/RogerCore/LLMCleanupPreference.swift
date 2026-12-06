@@ -1,8 +1,6 @@
 import Foundation
 
-/// Whether the second, LLM-cleanup hotkey is wired up at all.
-///
-/// `@unchecked Sendable`: `UserDefaults` is thread-safe but not annotated as such.
+// `UserDefaults` is thread-safe but not annotated `Sendable`.
 public struct LLMCleanupPreference: @unchecked Sendable {
     private static let key = "com.mbr.roger.llmCleanupEnabled"
 
@@ -12,8 +10,7 @@ public struct LLMCleanupPreference: @unchecked Sendable {
         self.defaults = defaults
     }
 
-    /// Off by default: an experimental pass over the transcript is not something
-    /// to turn on unasked.
+    /// Off by default: an experimental pass is not turned on unasked.
     public var isEnabled: Bool {
         defaults.bool(forKey: Self.key)
     }

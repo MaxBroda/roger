@@ -1,12 +1,10 @@
 import Foundation
 
-/// Applies dictionary rules: one left-to-right pass, at every word boundary the
-/// most specific matching rule. Hits never overlap, the longest wins, and a
-/// written result is never touched again.
+/// One left-to-right pass: at each word start the first matching rule wins. Hits
+/// never overlap, and replaced text is not scanned again.
 public struct TextCorrector: Sendable {
     private let rules: [RewriteRule]
 
-    /// One of these to the left means we are inside a word.
     private static let wordCharacters: CharacterSet = {
         var set = CharacterSet.alphanumerics
         set.insert(charactersIn: "_")
@@ -58,8 +56,6 @@ public struct TextCorrector: Sendable {
         return (output, tally.map { AppliedCorrection(from: $0.from, to: $0.to, count: $0.count) })
     }
 
-    /// Checked by hand instead of a lookbehind: `NSRegularExpression` would take
-    /// the range start for the text start and always agree.
     private func isAtWordStart(_ index: Int, in source: NSString) -> Bool {
         guard index > 0 else { return true }
         guard let scalar = Unicode.Scalar(source.character(at: index - 1)) else { return true }

@@ -1,8 +1,6 @@
 import AppKit
 import RogerCore
 
-/// The menu bar: keep an eye on state and reach Roger from any app. The symbol
-/// never changes — it is a landmark; state lives in its colour and the menu text.
 @MainActor
 final class StatusItemController {
     private static let symbolName = "dot.radiowaves.left.and.right"
@@ -25,13 +23,11 @@ final class StatusItemController {
         refresh()
     }
 
-    /// One call instead of many setters — the service knows what currently holds.
     func refresh() {
         let label = app.statusLine
         let image = NSImage(systemSymbolName: Self.symbolName, accessibilityDescription: label)
 
-        // Without a colour the symbol stays a template and follows the menu bar.
-        // A colour breaks that, so only where it means something.
+        // A tinted symbol stops being a template and no longer follows the menu bar appearance.
         if let tint = tint {
             statusItem.button?.image = image?.withSymbolConfiguration(
                 NSImage.SymbolConfiguration(paletteColors: [tint])
@@ -89,8 +85,7 @@ final class StatusItemController {
 
     private func buildMenu() {
         let menu = NSMenu()
-        // Otherwise AppKit disables every item without its own action — including
-        // the language item, which carries its entries in a submenu.
+        // Otherwise AppKit disables every item without an action, including the language submenu item.
         menu.autoenablesItems = false
 
         statusLine.isEnabled = false

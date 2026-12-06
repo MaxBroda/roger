@@ -2,19 +2,7 @@ import AVFoundation
 import Foundation
 import os
 
-/// Microphone capture via `AVCaptureSession`.
-///
-/// Not `AVAudioEngine`: its AUHAL input gets no audio out of a Bluetooth headset.
-/// The HFP link comes up, carries zero SCO packets and macOS tears it down after
-/// about three seconds — with a pinned device and with the headset as the system
-/// default alike. The capture stack drives the same headset for minutes.
-///
-/// It fits the job better in two more ways: the device choice is a plain
-/// `AVCaptureDevice` looked up by the UID the preference persists, so no
-/// AudioUnit has to be re-pointed behind the framework's back, and
-/// `audioSettings` asks for the transcriber's format directly — the usual
-/// 16 kHz mono arrives without a conversion step. The converter below is only
-/// the fallback for a device that refuses those settings.
+/// `@unchecked Sendable`: mutable state is guarded by `lock` and `converterLock`.
 public final class MicrophoneCapture: NSObject, AudioCapturing, @unchecked Sendable {
     private static let log = Logger(
         subsystem: Bundle.main.bundleIdentifier ?? "com.mbr.roger",
@@ -33,9 +21,7 @@ public final class MicrophoneCapture: NSObject, AudioCapturing, @unchecked Senda
     private var firstBufferSeen = false
     private var bufferCount: UInt64 = 0
 
-    /// Cached converter for the current input→output format pair. `AVAudioConverter`
-    /// costs a few ms to build and would be called for every buffer, so it is
-    /// rebuilt only when the delivered format actually shifts.
+    /// Building an `AVAudioConverter` costs a few ms, so one is reused per input format.
     private let converterLock = NSLock()
     private var cachedConverter: AVAudioConverter?
     private var cachedInputFormat: AVAudioFormat?
@@ -80,7 +66,7 @@ public final class MicrophoneCapture: NSObject, AudioCapturing, @unchecked Senda
             self.cachedConverter = nil
             self.cachedInputFormat = nil
         }
-        observeRuntimeErrors(on: session)
+        endCaptureOnRuntimeError(of: session)
 
         session.startRunning()
         guard session.isRunning else {
@@ -121,8 +107,7 @@ public final class MicrophoneCapture: NSObject, AudioCapturing, @unchecked Senda
         if let observer {
             NotificationCenter.default.removeObserver(observer)
         }
-        // Tearing the session down releases the device: a Bluetooth headset
-        // stays in low-quality HFP mode as long as anyone holds its input.
+        // A Bluetooth headset stays in HFP for as long as anyone holds its input.
         if let session {
             if session.isRunning {
                 session.stopRunning()
@@ -133,11 +118,7 @@ public final class MicrophoneCapture: NSObject, AudioCapturing, @unchecked Senda
         continuation?.finish()
     }
 
-    // MARK: - Session setup
-
-    /// The capture device behind the user's choice. `AVCaptureDevice.uniqueID`
-    /// is CoreAudio's device UID, the very string the preference persists, so
-    /// both identify the same device without a lookup table.
+    /// `AVCaptureDevice.uniqueID` is the CoreAudio device UID the preference persists.
     private func captureDevice(for selection: InputDeviceSelection) throws -> AVCaptureDevice {
         if let resolved = AudioDeviceEnumerator.resolve(selection),
            let capture = AVCaptureDevice(uniqueID: resolved.device.uid) {
@@ -188,8 +169,6 @@ public final class MicrophoneCapture: NSObject, AudioCapturing, @unchecked Senda
         return session
     }
 
-    /// The format the capture stack should hand over. macOS honours this for
-    /// audio outputs, so the buffers usually arrive ready for the transcriber.
     private static func audioSettings(for format: AVAudioFormat) -> [String: Any] {
         let asbd = format.streamDescription.pointee
         return [
@@ -203,10 +182,7 @@ public final class MicrophoneCapture: NSObject, AudioCapturing, @unchecked Senda
         ]
     }
 
-    /// The session stops itself on a runtime error — an unplugged device, a
-    /// Bluetooth link that dropped. The dictation cannot continue, so end the
-    /// stream and let the caller's watchdog take over.
-    private func observeRuntimeErrors(on session: AVCaptureSession) {
+    private func endCaptureOnRuntimeError(of session: AVCaptureSession) {
         let observer = NotificationCenter.default.addObserver(
             forName: AVCaptureSession.runtimeErrorNotification,
             object: session,
@@ -219,8 +195,6 @@ public final class MicrophoneCapture: NSObject, AudioCapturing, @unchecked Senda
         }
         lock.withLock { self.runtimeErrorObserver = observer }
     }
-
-    // MARK: - Sample handling
 
     private func handle(_ sampleBuffer: CMSampleBuffer) {
         let (continuation, target) = lock.withLock { (self.continuation, self.targetFormat) }
@@ -265,9 +239,8 @@ public final class MicrophoneCapture: NSObject, AudioCapturing, @unchecked Senda
         return buffer
     }
 
-    /// Compares what matters here: rate, channels, sample type, layout.
-    /// `AVAudioFormat`'s own equality also weighs the channel layout object,
-    /// which the capture stack fills in differently for the same mono stream.
+    /// `AVAudioFormat`'s `==` also compares the channel layout object, which the
+    /// capture stack fills in inconsistently for the same mono stream.
     private static func formatsMatch(_ lhs: AVAudioFormat, _ rhs: AVAudioFormat) -> Bool {
         lhs.sampleRate == rhs.sampleRate
             && lhs.channelCount == rhs.channelCount
@@ -293,8 +266,6 @@ public final class MicrophoneCapture: NSObject, AudioCapturing, @unchecked Senda
         }
     }
 
-    /// Returns a converter that turns `inputFormat` into `outputFormat`, reused
-    /// across buffers of the same input format. `nil` if it cannot be built.
     private func converter(for inputFormat: AVAudioFormat, target outputFormat: AVAudioFormat) -> AVAudioConverter? {
         converterLock.withLock {
             if let cached = cachedConverter, cachedInputFormat == inputFormat {
@@ -353,9 +324,8 @@ extension MicrophoneCapture: AVCaptureAudioDataOutputSampleBufferDelegate {
     }
 }
 
-/// Yields exactly one buffer and nothing after — the contract `AVAudioConverter`
-/// expects from its input block. `@unchecked Sendable` because the block runs
-/// synchronously inside `convert(to:)` on the same thread.
+/// `AVAudioConverter` expects its input block to yield one buffer, then nothing.
+/// `@unchecked Sendable`: the block runs synchronously inside `convert(to:)`.
 private final class SingleBufferSource: @unchecked Sendable {
     private var buffer: AVAudioPCMBuffer?
 
