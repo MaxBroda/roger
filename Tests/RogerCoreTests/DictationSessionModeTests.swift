@@ -72,27 +72,29 @@ struct DictationSessionModeTests {
         }
     }
 
-    /// The first `start()` hangs until `releaseFirstStart()`, like a capture
-    /// device that takes seconds to open.
+    /// The first `start()` takes a while, like a capture device that needs
+    /// seconds to open. A bounded sleep, not a semaphore: `start()` runs on the
+    /// cooperative pool, and a thread held there indefinitely starves every
+    /// other test on a runner with few cores.
     private final class SlowStartAudio: AudioCapturing, @unchecked Sendable {
         private let lock = NSLock()
-        private let firstStart = DispatchSemaphore(value: 0)
         private var continuation: AsyncStream<AudioChunk>.Continuation?
         private var starts = 0
+        private var finishedStarts = 0
         private var running = false
 
         var startCount: Int { lock.withLock { starts } }
+        var finishedStartCount: Int { lock.withLock { finishedStarts } }
         var isRunning: Bool { lock.withLock { running } }
-
-        func releaseFirstStart() { firstStart.signal() }
 
         func start(outputFormat: AVAudioFormat) throws -> AsyncStream<AudioChunk> {
             let isFirst = lock.withLock { starts += 1; return starts == 1 }
-            if isFirst { firstStart.wait() }
+            if isFirst { Thread.sleep(forTimeInterval: 0.2) }
             let (stream, continuation) = AsyncStream<AudioChunk>.makeStream()
             lock.withLock {
                 self.continuation = continuation
                 running = true
+                finishedStarts += 1
             }
             return stream
         }
@@ -407,8 +409,8 @@ struct DictationSessionModeTests {
         rig.toggle.send(.pressBegan)
         await waitUntil { rig.session.state == .recording }
 
-        audio.releaseFirstStart()
-        await waitUntil { audio.startCount == 2 && audio.isRunning }
+        // Both starts back: only then could the old dictation's late close hit.
+        await waitUntil { audio.finishedStartCount == 2 }
         try await Task.sleep(for: .milliseconds(30))
         #expect(audio.isRunning)
         #expect(rig.session.state == .recording)
