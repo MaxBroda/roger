@@ -138,6 +138,8 @@ public extension Design {
     enum Focus {
         public static let areaLine: CGFloat = 1.5
         public static let cursorLine: CGFloat = 1
+        public static let cursorInset: CGFloat = 3
+        public static let cursorTint: Double = 0.18
     }
 
     enum Elevation {

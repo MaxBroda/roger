@@ -120,7 +120,7 @@ Enter and Space SHALL trigger the option under the cursor exactly as a click on 
 
 #### Scenario: Enter arms the recorder
 - **WHEN** the cursor is on "Ändern" in the Push-to-Talk panel and the user presses Enter
-- **THEN** the recorder is armed and waits for a key
+- **THEN** the recorder is armed and waits for a key, also if Enter is held until it repeats
 
 #### Scenario: Destructive option
 - **WHEN** the cursor is on "Löschen" in the Dateien panel and the user presses Enter
@@ -170,6 +170,10 @@ The lists on Verlauf and Wörterbuch SHALL each be one area. While focused, up a
 - **WHEN** the Verlauf list is focused and the user holds down
 - **THEN** the list scrolls down and no entry is highlighted
 
+#### Scenario: Selected log text does not keep the keys
+- **WHEN** the user selects text in a Verlauf entry, presses Shift-Tab to focus the list and presses down
+- **THEN** the list scrolls; the selected text no longer receives the arrow keys
+
 #### Scenario: Empty list
 - **WHEN** the list shows its empty hint ("Noch nichts diktiert" or "Kein Eintrag passt zur Suche")
 - **THEN** Tab skips the list
@@ -185,6 +189,10 @@ The focused area SHALL show an amber highlight, and the option under the cursor 
 - **WHEN** the window is open after a mouse click and the user has pressed no navigation key
 - **THEN** no area highlight is shown; a focused text field keeps its usual amber border
 
+#### Scenario: Cursor on a segmented switch
+- **WHEN** the entry kind on Wörterbuch is focused and the cursor is on the segment that is not active
+- **THEN** that segment shows an amber tint and frame that set it apart from the active segment
+
 #### Scenario: Mouse click ends keyboard navigation
 - **WHEN** an area is highlighted and the user clicks anywhere in the window
 - **THEN** the highlight disappears and the click acts as before
@@ -195,6 +203,10 @@ On Einstellungen, a panel that gains focus SHALL scroll into view if it is not f
 #### Scenario: Focused panel scrolls into view
 - **WHEN** the window has its minimum size and the user tabs to the Dateien panel
 - **THEN** the settings scroll so that the panel is visible
+
+#### Scenario: Cursor stays visible
+- **WHEN** the Mikrofon panel is taller than the visible area and the user moves the cursor to "Musik während der Aufnahme pausieren"
+- **THEN** the settings scroll so that the option under the cursor is visible
 
 ### Requirement: Armed recorder keeps its keys
 While a hotkey recorder is armed, every key press SHALL go to the recorder as before, including Tab, the arrow keys, Enter and Space, with the exception of ⌘1 to ⌘3.

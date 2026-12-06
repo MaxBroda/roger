@@ -104,6 +104,7 @@ Rahmen bricht an der gerundeten Systemecke ab und sieht dort aus wie ein Fehler.
 |---|---|---|
 | `areaLine` | 1.5 | Rahmen um den fokussierten Bereich, `accentAmber`, Radius des Bereichs |
 | `cursorLine` | 1 | Markierung der Option unter dem Cursor, `accentAmber` |
+| `cursorInset` / `cursorTint` | 3 / 0.18 | Cursor in einem Umschalter (Begriff/Korrektur): Markierung innen, mit `areaLine` und bernsteinfarbener Tönung, damit sie sich vom aktiven Segment abhebt |
 
 Beides erscheint nur, solange mit der Tastatur navigiert wird; ein Mausklick
 blendet es aus. Textfelder behalten ihren eigenen bernsteinfarbenen Rand. Der

@@ -31,12 +31,22 @@ struct SettingsView: View {
                     filesPanel.id(SettingsPanel.files)
                 }
             }
-            // No anchor: scroll only as far as needed to show the whole panel.
+            // No anchor: scroll only as far as needed. The panel first, then the
+            // option under the cursor, which a tall panel (Mikrofon) can hide.
             .onChange(of: navigation?.focus) { _, focus in
                 guard case .settings(let panel) = focus else { return }
                 withAnimation(Design.Motion.indicate) { proxy.scrollTo(panel) }
+                Task { @MainActor in scrollToCursor(proxy) }
+            }
+            .onChange(of: navigation?.cursor?.current) {
+                scrollToCursor(proxy)
             }
         }
+    }
+
+    private func scrollToCursor(_ proxy: ScrollViewProxy) {
+        guard case .settings = navigation?.focus, let option = navigation?.cursor?.current else { return }
+        withAnimation(Design.Motion.indicate) { proxy.scrollTo(option) }
     }
 
     private func armRecorder(_ id: String) -> KeyboardOption {

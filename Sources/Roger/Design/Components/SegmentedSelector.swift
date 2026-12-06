@@ -57,7 +57,7 @@ private struct SegmentMark: ViewModifier {
 
     func body(content: Content) -> some View {
         if let area {
-            content.keyboardOption(id, in: area)
+            content.keyboardOption(id, in: area, inside: true)
         } else {
             content
         }

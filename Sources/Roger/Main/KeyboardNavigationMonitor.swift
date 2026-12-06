@@ -55,9 +55,16 @@ final class KeyboardNavigationMonitor {
 
         if event.keyCode == KeyCode.tab {
             navigation.moveFocus(forward: !flags.contains(.shift))
+            // Selectable log text can hold first responder without being an
+            // area; it must not keep the keys of the area that now has focus.
+            if !navigation.isTextFieldFocused, window.firstResponder is NSText {
+                window.makeFirstResponder(nil)
+            }
             return true
         }
-        guard !flags.contains(.shift), !(window.firstResponder is NSText) else { return false }
+        // Text fields and an unfocused window get their keys from AppKit:
+        // `handle` declines both.
+        guard !flags.contains(.shift) else { return false }
 
         let key: MainWindowNavigation.Key
         switch event.keyCode {

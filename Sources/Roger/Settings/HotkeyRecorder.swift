@@ -77,6 +77,9 @@ struct HotkeyRecorder: View {
                 MainActor.assumeIsolated { disarm() }
                 return event
             }
+            // The Enter that armed the recorder repeats while held; a binding
+            // only ever comes from a fresh press.
+            if event.type == .keyDown, event.isARepeat { return nil }
             MainActor.assumeIsolated { capture(event) }
             return nil
         }

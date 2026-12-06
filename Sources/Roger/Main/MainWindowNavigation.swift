@@ -141,6 +141,11 @@ final class MainWindowNavigation {
         isUsingKeyboard && focus == area && cursor?.current == option
     }
 
+    var isTextFieldFocused: Bool {
+        guard let focus, case .textField = areas[focus] else { return false }
+        return true
+    }
+
     func isHighlighted(_ area: FocusArea) -> Bool {
         isUsingKeyboard && focus == area
     }

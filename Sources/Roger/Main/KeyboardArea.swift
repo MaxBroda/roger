@@ -19,9 +19,17 @@ extension View {
         modifier(KeyboardScrollModifier(area: area, isActive: isActive))
     }
 
-    /// Marks the option the cursor of `area` stands on.
-    func keyboardOption(_ id: String, in area: FocusArea, cornerRadius: CGFloat = Design.Radius.sm) -> some View {
-        modifier(KeyboardOptionMark(id: id, area: area, cornerRadius: cornerRadius))
+    /// Marks the option the cursor of `area` stands on. The id doubles as scroll
+    /// target. `inside` draws the mark within the option, for controls that
+    /// clip their edges, such as a segmented switch.
+    func keyboardOption(
+        _ id: String,
+        in area: FocusArea,
+        cornerRadius: CGFloat = Design.Radius.sm,
+        inside: Bool = false
+    ) -> some View {
+        modifier(KeyboardOptionMark(id: id, area: area, cornerRadius: cornerRadius, inside: inside))
+            .id(id)
     }
 }
 
@@ -101,14 +109,27 @@ private struct KeyboardOptionMark: ViewModifier {
     let id: String
     let area: FocusArea
     let cornerRadius: CGFloat
+    let inside: Bool
 
     @Environment(MainWindowNavigation.self) private var navigation: MainWindowNavigation?
 
     func body(content: Content) -> some View {
         content.overlay {
             if navigation?.isCursor(on: id, in: area) == true {
-                FocusOutline(cornerRadius: cornerRadius, lineWidth: Design.Focus.cursorLine)
-                    .padding(-3)
+                if inside {
+                    // A tint as well as the line: inside a switch whose active
+                    // segment is already amber, a thin outline alone gets lost.
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .fill(Design.Palette.accentAmber.opacity(Design.Focus.cursorTint))
+                        .overlay {
+                            FocusOutline(cornerRadius: cornerRadius, lineWidth: Design.Focus.areaLine)
+                        }
+                        .padding(Design.Focus.cursorInset)
+                        .allowsHitTesting(false)
+                } else {
+                    FocusOutline(cornerRadius: cornerRadius, lineWidth: Design.Focus.cursorLine)
+                        .padding(-3)
+                }
             }
         }
     }
