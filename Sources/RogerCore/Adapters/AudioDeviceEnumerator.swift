@@ -80,21 +80,6 @@ public enum AudioDeviceEnumerator {
         return OutputRoute(deviceID: id, transport: transport(for: id))
     }
 
-    public static func isDefaultOutputRunning() -> Bool {
-        guard let id = defaultOutputDeviceID() else { return false }
-        var address = AudioObjectPropertyAddress(
-            mSelector: kAudioDevicePropertyDeviceIsRunningSomewhere,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        var running: UInt32 = 0
-        var size = UInt32(MemoryLayout<UInt32>.size)
-        guard AudioObjectGetPropertyData(id, &address, 0, nil, &size, &running) == noErr else {
-            return false
-        }
-        return running != 0
-    }
-
     private static func deviceIDs() -> [AudioDeviceID] {
         var address = AudioObjectPropertyAddress(
             mSelector: kAudioHardwarePropertyDevices,

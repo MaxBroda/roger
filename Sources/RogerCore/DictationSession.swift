@@ -188,8 +188,7 @@ public final class DictationSession {
         keyHeldSince = ContinuousClock.now
         state = .recording
         Self.log.info("begin() generation=\(generation, privacy: .public)")
-        // Before the microphone opens, so a Bluetooth headset enters call mode while silent.
-        media.pauseForDictation()
+        let musicPaused = media.pauseForDictation()
 
         let activeFormatter: any TextFormatting = mode == .llmCleanup ? llmFormatter : formatter
         let cancelled = cancelledTask
@@ -197,6 +196,8 @@ public final class DictationSession {
 
         dictationTask = Task { [audio, transcriber, activeFormatter, injector] in
             await cancelled?.value
+            // A Bluetooth headset switches to call mode when the microphone opens; the music must be silent by then.
+            await musicPaused.value
             do {
                 let beginInstant = ContinuousClock.now
                 let format = await transcriber.preferredAudioFormat() ?? AudioFormat.fallback
