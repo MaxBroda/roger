@@ -13,30 +13,47 @@ struct TranscriptLogView: View {
 
     var body: some View {
         RecessedPanel("Verlauf", padding: 0) {
-            if records.isEmpty {
-                EmptyPanelHint(
-                    text: history.records.isEmpty
-                        ? "Noch nichts diktiert. Halte die Taste, oder drücke Aufnahme."
-                        : "Kein Eintrag passt zur Suche."
-                )
-            } else {
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(Array(records.enumerated()), id: \.element.id) { index, record in
-                            if index > 0 { FieldDivider() }
-                            TranscriptRow(
-                                record: record,
-                                onReinsert: { app.reinsert(record) },
-                                onDelete: { history.remove(id: record.id) }
-                            )
-                        }
-                    }
+            VStack(spacing: 0) {
+                if let problem = history.fileProblem {
+                    FileProblemNotice(
+                        problem: problem,
+                        fileURL: history.fileURL,
+                        freshStart: "mit einem leeren Verlauf",
+                        currentRevealTarget: { [history] in history.fileProblem?.backup ?? history.fileURL },
+                        onDismiss: { history.dismissFileProblem() }
+                    )
+                    FieldDivider()
                 }
-                .scrollContentBackground(.hidden)
-                .keyboardScrollArea(.logList)
+                entries
             }
         }
         .frame(maxHeight: .infinity)
+    }
+
+    @ViewBuilder
+    private var entries: some View {
+        if records.isEmpty {
+            EmptyPanelHint(
+                text: history.records.isEmpty
+                    ? "Noch nichts diktiert. Halte die Taste, oder drücke Aufnahme."
+                    : "Kein Eintrag passt zur Suche."
+            )
+        } else {
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(records.enumerated()), id: \.element.id) { index, record in
+                        if index > 0 { FieldDivider() }
+                        TranscriptRow(
+                            record: record,
+                            onReinsert: { app.reinsert(record) },
+                            onDelete: { history.remove(id: record.id) }
+                        )
+                    }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .keyboardScrollArea(.logList)
+        }
     }
 
     private var records: [DictationRecord] {

@@ -52,7 +52,7 @@ The tab entries in the Fenster menu SHALL be disabled while the main window is c
 - **THEN** nothing happens and the menu entries are shown disabled
 
 ### Requirement: Focus order of the areas
-Each tab SHALL have a fixed order of focusable areas. Verlauf: search field, control head, list. Wörterbuch: search field, control head, entry kind, entry text fields, form buttons, list, file actions. Einstellungen: one area per settings panel, in panel order. Each text field SHALL be an area of its own.
+Each tab SHALL have a fixed order of focusable areas. Verlauf: search field, control head, file notice, list. Wörterbuch: search field, control head, entry kind, entry text fields, form buttons, file notice, list, file actions. The file notice is an area only while it is shown. Einstellungen: one area per settings panel, in panel order. Each text field SHALL be an area of its own.
 
 #### Scenario: Tab moves through the areas
 - **WHEN** an area is focused and the user presses Tab
@@ -69,6 +69,10 @@ Each tab SHALL have a fixed order of focusable areas. Verlauf: search field, con
 #### Scenario: Correction adds a field
 - **WHEN** the entry kind on Wörterbuch is Korrektur
 - **THEN** the "Gehört" field is an area before the "Geschrieben" field; with Begriff it is not in the order
+
+#### Scenario: File notice joins the order
+- **WHEN** the file notice is shown on Verlauf or Wörterbuch
+- **THEN** it is an area directly before the list, and its options are "Im Finder zeigen" and "Ausblenden"
 
 ### Requirement: Areas without enabled options are skipped
 Tab and Shift-Tab SHALL skip an area that has no enabled option at that moment.

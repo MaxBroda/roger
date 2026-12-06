@@ -67,8 +67,6 @@ struct HistoryStoreTests {
         store.timeSavedThisWeek(typingAt: .default, now: date ?? now).seconds
     }
 
-    /// `duration` had to be optional: the store cannot tell a failed decode from
-    /// a first launch, so a required field would drop the whole log in silence.
     @Test
     func lädtEinträgeAusDerZeitVorDerZeitmessung() throws {
         let store = try store([(at: wednesday, duration: nil)])
@@ -217,6 +215,96 @@ struct HistoryStoreTests {
         #expect(store.lifetimeWords == 3)
         #expect(HistoryStore(fileURL: url, clockAt: now).records.first?.duration == 4.5)
     }
+
+    private func backups(next url: URL) throws -> [URL] {
+        try FileManager.default.contentsOfDirectory(at: url.deletingLastPathComponent(), includingPropertiesForKeys: nil)
+            .filter { $0.lastPathComponent.hasPrefix(url.deletingPathExtension().lastPathComponent + ".unreadable-") }
+    }
+
+    @Test
+    func fehlendeDateiStartetLeerOhneZuSchreiben() {
+        let url = temporaryFile()
+        let store = HistoryStore(fileURL: url, clockAt: now)
+
+        #expect(store.records.isEmpty)
+        #expect(store.fileProblem == nil)
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+    }
+
+    @Test
+    func gültigeDateiZeigtKeinenHinweis() throws {
+        let store = try store([(at: wednesday, duration: 5)])
+
+        #expect(store.records.count == 1)
+        #expect(store.fileProblem == nil)
+    }
+
+    @Test
+    func kaputteDateiWirdGesichertUndLeerBegonnen() throws {
+        let url = temporaryFile()
+        let broken = Data("{ \"records\" : [".utf8)
+        try broken.write(to: url)
+
+        let store = HistoryStore(fileURL: url, clockAt: now)
+        let backup = try #require(try backups(next: url).first)
+
+        #expect(store.records.isEmpty)
+        guard case .startedFresh(let reported) = store.fileProblem else { Issue.record("expected a backup"); return }
+        #expect(reported.lastPathComponent == backup.lastPathComponent)
+        #expect(try Data(contentsOf: backup) == broken)
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+    }
+
+    @Test
+    func diktierenNachDerSicherungLässtSieUnberührt() throws {
+        let url = temporaryFile()
+        let broken = Data("{ \"records\" : [".utf8)
+        try broken.write(to: url)
+        let store = HistoryStore(fileURL: url, clockAt: now)
+
+        store.append(outcome(tenWords, duration: 5))
+        let backup = try #require(try backups(next: url).first)
+
+        #expect(try Data(contentsOf: backup) == broken)
+        #expect(HistoryStore(fileURL: url, clockAt: now).records.count == 1)
+    }
+
+    @Test
+    func ausblendenOhneSicherungÜberschreibtDieDateiNicht() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "history-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appending(path: "history.json")
+        let broken = Data("{ \"records\" : [".utf8)
+        try broken.write(to: url)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
+        let store = HistoryStore(fileURL: url, clockAt: now)
+        #expect(store.fileProblem == .unreadable)
+
+        store.dismissFileProblem()
+        store.append(outcome(tenWords, duration: 5))
+        #expect(try Data(contentsOf: url) == broken)
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+        store.append(outcome(tenWords, duration: 5))
+        let backup = try #require(try backups(next: url).first)
+
+        #expect(try Data(contentsOf: backup) == broken)
+        #expect(store.fileProblem?.backup?.lastPathComponent == backup.lastPathComponent)
+        #expect(HistoryStore(fileURL: url, clockAt: now).records.count == 2)
+    }
+
+    @Test
+    func ausblendenEntferntDenHinweis() throws {
+        let url = temporaryFile()
+        try Data("kaputt".utf8).write(to: url)
+        let store = HistoryStore(fileURL: url, clockAt: now)
+
+        store.dismissFileProblem()
+
+        #expect(store.fileProblem == nil)
+    }
+
 }
 
 /// A clock the test moves by hand. `@unchecked Sendable` because it is only ever
