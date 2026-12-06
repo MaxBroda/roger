@@ -13,13 +13,6 @@ public final class DictationSession {
         category: "session"
     )
 
-    /// Ceilings so no state can hang — without them any backend stall is final and
-    /// only a relaunch brings Roger back.
-    private enum Limit {
-        static let recording: Duration = .seconds(300)
-        static let finishing: Duration = .seconds(30)
-    }
-
     public private(set) var state: DictationState = .idle {
         didSet {
             guard state != oldValue else { return }
@@ -28,11 +21,16 @@ public final class DictationSession {
             // five, so no path can forget it.
             if oldValue == .recording { media.resumeAfterDictation(waitingForRoute: true) }
             armWatchdog()
+            updateCancellable()
             onStateChange?(state)
         }
     }
 
     public var onStateChange: (@MainActor (DictationState) -> Void)?
+
+    /// True while a toggle recording runs — the only dictation Esc and the
+    /// HUD's × may discard. Updated before `onStateChange` fires.
+    public private(set) var isCancellable = false
 
     /// Frequency bands of the running dictation, 0…1 each.
     public var onSpectrum: (@MainActor ([Float]) -> Void)?
@@ -44,6 +42,8 @@ public final class DictationSession {
     /// The second, optional push-to-talk key. `nil` when the LLM cleanup beta is
     /// off — `run()` then behaves exactly as it did with one key.
     private let llmHotkey: (any HotkeyMonitoring)?
+    private let toggleHotkey: (any ToggleKeyMonitoring)?
+    private let limits: DictationLimits
     private let audio: any AudioCapturing
     private let transcriber: any Transcribing
     private let formatter: any TextFormatting
@@ -58,6 +58,9 @@ public final class DictationSession {
     private let spectrumBandCount: Int
 
     private var dictationTask: Task<Void, Never>?
+    /// A cancelled dictation can still be inside `openMicrophone`. The next one
+    /// waits for it, or its late `closeMicrophone` would stop the new recording.
+    private var cancelledTask: Task<Void, Never>?
     private var watchdog: Task<Void, Never>?
     /// Counts dictations: this is how a straggler tells whether it still belongs
     /// to the dictation it was started for.
@@ -65,6 +68,7 @@ public final class DictationSession {
     /// Which key started the dictation currently in flight — so a release of the
     /// *other* key does not end it.
     private var activeMode: DictationMode = .standard
+    private var activeTrigger: DictationTrigger = .hold
     /// When the key went down, and how long it stayed down. Only the press
     /// counts towards the saved-time stat: what happens after the release is
     /// Roger's time, and charging it to the user would score the same sentence
@@ -75,16 +79,20 @@ public final class DictationSession {
     public init(
         hotkey: any HotkeyMonitoring,
         llmHotkey: (any HotkeyMonitoring)? = nil,
+        toggleHotkey: (any ToggleKeyMonitoring)? = nil,
         audio: any AudioCapturing,
         transcriber: any Transcribing,
         formatter: any TextFormatting,
         llmFormatter: (any TextFormatting)? = nil,
         injector: any TextInjecting,
         media: any MediaPlaybackControlling,
-        spectrumBandCount: Int
+        spectrumBandCount: Int,
+        limits: DictationLimits = .default
     ) {
         self.hotkey = hotkey
         self.llmHotkey = llmHotkey
+        self.toggleHotkey = toggleHotkey
+        self.limits = limits
         self.audio = audio
         self.transcriber = transcriber
         self.formatter = formatter
@@ -99,37 +107,65 @@ public final class DictationSession {
     /// tap unset.
     public func run() async throws {
         let primary = try hotkey.start()
-        let secondary = try llmHotkey?.start()
-        for await (mode, event) in Self.merge(primary, .standard, secondary, .llmCleanup) {
-            switch event {
-            case .pressBegan: begin(mode: mode)
-            case .pressEnded: end(mode: mode)
+        var others: [(AsyncStream<HotkeyEvent>, KeySource)] = []
+        if let llmHotkey { others.append((try llmHotkey.start(), .hold(.llmCleanup))) }
+        if let toggleHotkey { others.append((try toggleHotkey.start(), .toggle)) }
+        for await (source, event) in Self.merge((primary, .hold(.standard)), others) {
+            switch source {
+            case .hold(let mode): handleHold(event, mode: mode)
+            case .toggle: handleToggle(event)
             }
         }
     }
 
-    /// Tags each hotkey's events with the mode it drives and merges them onto one
+    private enum KeySource: Sendable {
+        case hold(DictationMode)
+        case toggle
+    }
+
+    private func handleHold(_ event: HotkeyEvent, mode: DictationMode) {
+        switch event {
+        case .pressBegan: begin(mode: mode, trigger: .hold)
+        case .pressEnded: end(mode: mode)
+        case .cancelRequested: break
+        }
+    }
+
+    private func handleToggle(_ event: HotkeyEvent) {
+        switch event {
+        case .pressBegan:
+            if state == .recording, activeTrigger == .toggle {
+                end()
+            } else {
+                begin(mode: .standard, trigger: .toggle)
+            }
+        case .pressEnded: break
+        case .cancelRequested: cancelDictation()
+        }
+    }
+
+    /// Tags each hotkey's events with its source and merges them onto one
     /// stream. Finishes when the *primary* stream ends — the same contract `run()`
-    /// had with a single hotkey — and cancels the secondary alongside it.
+    /// had with a single hotkey — and cancels the others alongside it.
     private static func merge(
-        _ primary: AsyncStream<HotkeyEvent>, _ primaryMode: DictationMode,
-        _ secondary: AsyncStream<HotkeyEvent>?, _ secondaryMode: DictationMode
-    ) -> AsyncStream<(DictationMode, HotkeyEvent)> {
-        let (stream, continuation) = AsyncStream<(DictationMode, HotkeyEvent)>.makeStream(
+        _ primary: (AsyncStream<HotkeyEvent>, KeySource),
+        _ others: [(AsyncStream<HotkeyEvent>, KeySource)]
+    ) -> AsyncStream<(KeySource, HotkeyEvent)> {
+        let (stream, continuation) = AsyncStream<(KeySource, HotkeyEvent)>.makeStream(
             bufferingPolicy: .bufferingNewest(8)
         )
         let primaryTask = Task {
-            for await event in primary { continuation.yield((primaryMode, event)) }
+            for await event in primary.0 { continuation.yield((primary.1, event)) }
             continuation.finish()
         }
-        let secondaryTask = secondary.map { events in
+        let otherTasks = others.map { events, source in
             Task {
-                for await event in events { continuation.yield((secondaryMode, event)) }
+                for await event in events { continuation.yield((source, event)) }
             }
         }
         continuation.onTermination = { _ in
             primaryTask.cancel()
-            secondaryTask?.cancel()
+            otherTasks.forEach { $0.cancel() }
         }
         return stream
     }
@@ -137,7 +173,7 @@ public final class DictationSession {
     /// The button in the window: the same path as the key, just without holding.
     /// Always the standard formatter — there is no button for the LLM path yet.
     public func startDictation() {
-        begin(mode: .standard)
+        begin(mode: .standard, trigger: .button)
     }
 
     /// Ends whatever is currently recording, regardless of which key started it —
@@ -147,7 +183,20 @@ public final class DictationSession {
     }
 
     public func toggleDictation() {
-        state == .recording ? end() : begin(mode: .standard)
+        state == .recording ? end() : begin(mode: .standard, trigger: .button)
+    }
+
+    /// Discards a toggle recording: nothing is transcribed, injected or logged.
+    /// Held and button recordings are not cancellable.
+    public func cancelDictation() {
+        guard state == .recording, activeTrigger == .toggle else { return }
+        Self.log.info("cancelDictation() generation=\(self.generation, privacy: .public)")
+        dictationTask?.cancel()
+        cancelledTask = dictationTask
+        closeMicrophone(audio)
+        // From here the old dictation belongs to no one, like after a timeout.
+        generation += 1
+        state = .idle
     }
 
     public func shutdown() {
@@ -158,17 +207,19 @@ public final class DictationSession {
         audio.stop()
         hotkey.stop()
         llmHotkey?.stop()
+        toggleHotkey?.stop()
         // No waiting for the audio route here — on quit there is no time for it,
         // and this call blocks until the music is back.
         media.resumeAfterDictation(waitingForRoute: false)
         state = .idle
     }
 
-    private func begin(mode: DictationMode) {
+    private func begin(mode: DictationMode, trigger: DictationTrigger) {
         guard state.acceptsNewDictation else { return }
         generation += 1
         let generation = self.generation
         activeMode = mode
+        activeTrigger = trigger
         // Taken before the state change, so the route switch a Bluetooth headset
         // makes below counts as what it is: time the user spends holding the key.
         speechStart = ContinuousClock.now
@@ -179,8 +230,11 @@ public final class DictationSession {
         media.pauseForDictation()
 
         let activeFormatter: any TextFormatting = mode == .llmCleanup ? (llmFormatter ?? formatter) : formatter
+        let cancelled = cancelledTask
+        cancelledTask = nil
 
         dictationTask = Task { [audio, transcriber, activeFormatter, injector] in
+            await cancelled?.value
             do {
                 let beginInstant = ContinuousClock.now
                 let format = await transcriber.preferredAudioFormat() ?? AudioFormat.fallback
@@ -285,7 +339,7 @@ public final class DictationSession {
     /// off — its own `begin(mode:)` was already a no-op via the state guard, but
     /// nothing before this stopped its release from acting on the wrong session.
     private func end(mode: DictationMode) {
-        guard mode == activeMode else { return }
+        guard activeTrigger == .hold, mode == activeMode else { return }
         end()
     }
 
@@ -325,8 +379,10 @@ public final class DictationSession {
 
         let limit: Duration
         switch state {
-        case .recording: limit = Limit.recording
-        case .transcribing, .injecting: limit = Limit.finishing
+        case .recording:
+            guard activeTrigger != .toggle else { return }
+            limit = limits.recording
+        case .transcribing, .injecting: limit = limits.finishing
         case .idle, .failed: return
         }
 
@@ -339,6 +395,15 @@ public final class DictationSession {
             else { return }
             self.timedOut(in: expected)
         }
+    }
+
+    /// Esc belongs to the toggle recording while it runs; the hold keys stand
+    /// down so neither can start a second recording or end this one.
+    private func updateCancellable() {
+        isCancellable = state == .recording && activeTrigger == .toggle
+        toggleHotkey?.setCancelArmed(isCancellable)
+        hotkey.setSuspended(isCancellable)
+        llmHotkey?.setSuspended(isCancellable)
     }
 
     private func timedOut(in expected: DictationState) {

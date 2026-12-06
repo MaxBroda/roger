@@ -11,7 +11,12 @@ import Foundation
 /// effects the caller carries out.
 public struct HoldKeyStateMachine: Sendable {
     public enum Input: Sendable {
-        case keyDown(keyCode: UInt16, isAutorepeat: Bool, isSynthetic: Bool)
+        case keyDown(
+            keyCode: UInt16,
+            modifiers: HotkeyModifiers = [],
+            isAutorepeat: Bool,
+            isSynthetic: Bool
+        )
         case keyUp(keyCode: UInt16, isSynthetic: Bool)
         /// macOS pulled the tap. Every event during the stall is lost, a keyUp
         /// included.
@@ -40,6 +45,10 @@ public struct HoldKeyStateMachine: Sendable {
     private var binding: HotkeyBinding
     private(set) var isKeyDown = false
     private(set) var isDictating = false
+    /// While a toggle recording runs, the hold keys stand down entirely — so
+    /// Esc reaches the toggle monitor's cancel whatever order macOS runs the
+    /// taps in.
+    private(set) var isSuspended = false
     /// Belt for the marker on replayed events: if it gets lost, this counter
     /// still ends the loop.
     private(set) var pendingReplays = 0
@@ -56,16 +65,20 @@ public struct HoldKeyStateMachine: Sendable {
         case .tapDisabled:
             return Decision(passesThrough: true, effects: [.reEnableTap] + interrupt())
 
-        case let .keyDown(keyCode, isAutorepeat, isSynthetic):
-            guard keyCode == binding.keyCode else { return .pass }
+        case let .keyDown(keyCode, modifiers, isAutorepeat, isSynthetic):
+            guard !isSuspended, keyCode == binding.keyCode else { return .pass }
             guard !consumeReplay(isSynthetic: isSynthetic) else { return .pass }
-            guard !isAutorepeat, !isKeyDown else { return .swallow([]) }
+            if isKeyDown { return .swallow([]) }
+            guard modifiers == binding.modifiers, !isAutorepeat else { return .pass }
             isKeyDown = true
             return .swallow([.startHoldTimer])
 
         case let .keyUp(keyCode, isSynthetic):
-            guard keyCode == binding.keyCode else { return .pass }
+            guard !isSuspended, keyCode == binding.keyCode else { return .pass }
             guard !consumeReplay(isSynthetic: isSynthetic) else { return .pass }
+            // A release whose press was not ours — Control+Esc, say — belongs to
+            // the app that got the press.
+            guard isKeyDown else { return .pass }
             isKeyDown = false
             var effects: [Effect] = [.cancelHoldTimer]
             if isDictating {
@@ -104,10 +117,19 @@ public struct HoldKeyStateMachine: Sendable {
         return interrupt()
     }
 
+    /// Stands down while another way of dictating owns the session. A press
+    /// already under way is given up, like after a lost tap.
+    public mutating func setSuspended(_ suspended: Bool) -> [Effect] {
+        guard suspended != isSuspended else { return [] }
+        isSuspended = suspended
+        return suspended ? interrupt() : []
+    }
+
     /// For teardown: the caller closes the stream itself, so no `.pressEnded`.
     public mutating func reset() {
         isKeyDown = false
         isDictating = false
+        isSuspended = false
         pendingReplays = 0
     }
 

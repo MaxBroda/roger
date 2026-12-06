@@ -5,6 +5,7 @@ import SwiftUI
 /// one thing: that Roger is listening, and how loud.
 struct DictationHUDView: View {
     let model: HUDModel
+    let onCancel: () -> Void
 
     var body: some View {
         bubble
@@ -13,12 +14,17 @@ struct DictationHUDView: View {
     }
 
     private var bubble: some View {
-        Group {
-            switch model.state {
-            case .transcribing, .injecting:
-                SweepingBars()
-            default:
-                Bars(levels: model.bands)
+        HStack(spacing: Design.Bubble.cancelSpacing) {
+            Group {
+                switch model.state {
+                case .transcribing, .injecting:
+                    SweepingBars()
+                default:
+                    Bars(levels: model.bands)
+                }
+            }
+            if model.isCancellable {
+                CancelButton(action: onCancel)
             }
         }
         .padding(.horizontal, Design.Bubble.horizontalPadding)
@@ -62,6 +68,34 @@ struct DictationHUDView: View {
                 Capsule(style: .continuous)
                     .strokeBorder(Design.Bubble.rim, lineWidth: Design.Border.hairline)
             }
+    }
+}
+
+/// Marks a toggle recording: it does not end on key release, so the bubble
+/// says how to get out of it.
+private struct CancelButton: View {
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark")
+                .font(.system(size: Design.Bubble.cancelGlyph, weight: .bold))
+                .foregroundStyle(Design.Bubble.bar.opacity(isHovered ? 1 : Design.Bubble.sweepOpacity))
+                .frame(width: Design.Bubble.cancelSize, height: Design.Bubble.cancelSize)
+                .background(
+                    Circle().fill(isHovered ? Design.Bubble.cancelFillHover : Design.Bubble.cancelFill)
+                )
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .animation(Design.Bubble.cancelHover, value: isHovered)
+        // Taller than the bars: it reaches into the padding instead of making
+        // the bubble of a toggle recording taller than any other.
+        .frame(width: Design.Bubble.cancelSize, height: Design.Bubble.barMaxHeight)
+        .accessibilityLabel("Aufnahme abbrechen")
     }
 }
 

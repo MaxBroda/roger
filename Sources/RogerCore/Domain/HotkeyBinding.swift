@@ -10,11 +10,20 @@ public struct HotkeyBinding: Equatable, Sendable {
     public let holdThreshold: Duration
     /// Mandatory for Esc — otherwise Esc is dead system-wide.
     public let replaysShortPress: Bool
+    /// Must match exactly: with `[]`, Control+Esc is not the Esc binding and
+    /// passes through untouched.
+    public let modifiers: HotkeyModifiers
 
-    public init(keyCode: UInt16, holdThreshold: Duration, replaysShortPress: Bool) {
+    public init(
+        keyCode: UInt16,
+        holdThreshold: Duration,
+        replaysShortPress: Bool,
+        modifiers: HotkeyModifiers = []
+    ) {
         self.keyCode = keyCode
         self.holdThreshold = holdThreshold
         self.replaysShortPress = replaysShortPress
+        self.modifiers = modifiers
     }
 
     /// Default binding.

@@ -71,11 +71,11 @@ The control head (level meter, status and readouts) SHALL show below the tab row
 - **THEN** the control head is not shown and the settings start directly below the tab row
 
 ### Requirement: Settings tab offers the existing settings
-The Einstellungen tab SHALL offer exactly the settings the former settings window offered, in the same order and with the same behaviour. Like the other tabs, it SHALL use the full width and height of the content area and scroll inside the tab when it does not fit.
+The Einstellungen tab SHALL offer exactly the settings the former settings window offered, in the same order and with the same behaviour, plus the toggle shortcut directly after Push-to-Talk. Like the other tabs, it SHALL use the full width and height of the content area and scroll inside the tab when it does not fit.
 
 #### Scenario: Same settings as before
 - **WHEN** Einstellungen is active
-- **THEN** it shows Push-to-Talk, LLM cleanup, language, microphone, operation mode, typing speed and files, and each setting changes and persists as it did in the settings window
+- **THEN** it shows Push-to-Talk, toggle shortcut, LLM cleanup, language, microphone, operation mode, typing speed and files, and each setting changes and persists as it did in the settings window
 
 #### Scenario: Settings use the full window width
 - **WHEN** Einstellungen is active and the window is resized

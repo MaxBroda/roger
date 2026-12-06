@@ -15,8 +15,9 @@ import Foundation
 /// Roger reproducibly with SIGSEGV (`swift_task_isCurrentExecutorWithFlags`
 /// under `HoldKeyMonitor.start()`).
 public final class HoldKeyMonitor: HotkeyMonitoring, @unchecked Sendable {
-    /// Marks events we posted ourselves.
-    private static let syntheticMarker: Int64 = 0x524F_4745  // "ROGE"
+    /// Marks events we posted ourselves. The toggle monitor reads it too, so a
+    /// replayed Esc is never taken as the cancel key.
+    static let syntheticMarker: Int64 = 0x524F_4745  // "ROGE"
 
     /// The rules live here, testable without a tap. This class only translates
     /// `CGEvent` into inputs and effects back into CoreGraphics calls.
@@ -39,6 +40,10 @@ public final class HoldKeyMonitor: HotkeyMonitoring, @unchecked Sendable {
     /// and rebuilding it would only trigger the TCC check again.
     public func rebind(to newBinding: HotkeyBinding) {
         apply(machine.rebind(to: newBinding))
+    }
+
+    public func setSuspended(_ suspended: Bool) {
+        apply(machine.setSuspended(suspended))
     }
 
     public func start() throws -> AsyncStream<HotkeyEvent> {
@@ -110,6 +115,7 @@ public final class HoldKeyMonitor: HotkeyMonitoring, @unchecked Sendable {
         case .keyDown:
             input = .keyDown(
                 keyCode: keyCode(of: event),
+                modifiers: HotkeyModifiers(event.flags),
                 isAutorepeat: event.getIntegerValueField(.keyboardEventAutorepeat) != 0,
                 isSynthetic: isSynthetic(event)
             )
@@ -202,5 +208,16 @@ public final class HoldKeyMonitor: HotkeyMonitoring, @unchecked Sendable {
         }
         timer.resume()
         replayResetTimer = timer
+    }
+}
+
+extension HotkeyModifiers {
+    init(_ flags: CGEventFlags) {
+        var modifiers: HotkeyModifiers = []
+        if flags.contains(.maskControl) { modifiers.insert(.control) }
+        if flags.contains(.maskAlternate) { modifiers.insert(.option) }
+        if flags.contains(.maskShift) { modifiers.insert(.shift) }
+        if flags.contains(.maskCommand) { modifiers.insert(.command) }
+        self = modifiers
     }
 }
