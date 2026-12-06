@@ -138,7 +138,7 @@ struct DictationSessionModeTests {
 
     private struct FakeMedia: MediaPlaybackControlling {
         func warmUp() {}
-        func pauseForDictation() {}
+        func pauseForDictation() -> Task<Void, Never> { Task {} }
         func resumeAfterDictation(waitingForRoute: Bool) {}
     }
 
