@@ -4,6 +4,9 @@ import SwiftUI
 struct SegmentedSelector<Value: Hashable>: View {
     let options: [(value: Value, label: String)]
     @Binding var selection: Value
+    /// Set when the switch is one area of the main window's Tab order; the
+    /// labels serve as option ids.
+    var keyboardArea: FocusArea?
 
     var body: some View {
         HStack(spacing: 0) {
@@ -44,5 +47,19 @@ struct SegmentedSelector<Value: Hashable>: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .modifier(SegmentMark(id: option.label, area: keyboardArea))
+    }
+}
+
+private struct SegmentMark: ViewModifier {
+    let id: String
+    let area: FocusArea?
+
+    func body(content: Content) -> some View {
+        if let area {
+            content.keyboardOption(id, in: area)
+        } else {
+            content
+        }
     }
 }

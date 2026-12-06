@@ -33,6 +33,7 @@ struct TranscriptLogView: View {
                     }
                 }
                 .scrollContentBackground(.hidden)
+                .keyboardScrollArea(.logList)
             }
         }
         .frame(maxHeight: .infinity)

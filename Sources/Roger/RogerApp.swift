@@ -410,6 +410,8 @@ public final class RogerApp {
         onStatusChange?()
     }
 
+    var isRecorderArmed: Bool { armedRecorders > 0 }
+
     func setRecorderArmed(_ armed: Bool) {
         armedRecorders = max(0, armedRecorders + (armed ? 1 : -1))
         toggleMonitor?.setSuspended(armedRecorders > 0)

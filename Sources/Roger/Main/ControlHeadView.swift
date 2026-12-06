@@ -61,23 +61,35 @@ struct ControlHeadView: View {
 
     private var controlRow: some View {
         HStack(spacing: Design.Space.md) {
-            Button {
-                app.startDictation()
-            } label: {
-                Text("● Aufnahme")
-            }
-            .fieldButton(.primary)
-            .disabled(!app.canRecord)
-            .opacity(app.canRecord ? 1 : Design.Emphasis.disabled)
+            HStack(spacing: Design.Space.md) {
+                Button {
+                    app.startDictation()
+                } label: {
+                    Text("● Aufnahme")
+                }
+                .fieldButton(.primary)
+                .disabled(!app.canRecord)
+                .opacity(app.canRecord ? 1 : Design.Emphasis.disabled)
+                .keyboardOption("record", in: .controlHead)
 
-            Button {
-                app.stopDictation()
-            } label: {
-                Text("■ Stopp")
+                Button {
+                    app.stopDictation()
+                } label: {
+                    Text("■ Stopp")
+                }
+                .fieldButton(.secondary)
+                .disabled(!app.isRecording)
+                .opacity(app.isRecording ? 1 : Design.Emphasis.disabled)
+                .keyboardOption("stop", in: .controlHead)
             }
-            .fieldButton(.secondary)
-            .disabled(!app.isRecording)
-            .opacity(app.isRecording ? 1 : Design.Emphasis.disabled)
+            .keyboardArea(.controlHead, options: [
+                KeyboardOption(id: "record", isEnabled: app.canRecord) { [app] in
+                    if app.canRecord { app.startDictation() }
+                },
+                KeyboardOption(id: "stop", isEnabled: app.isRecording) { [app] in
+                    if app.isRecording { app.stopDictation() }
+                },
+            ], outset: Design.Space.sm)
 
             Spacer()
 
