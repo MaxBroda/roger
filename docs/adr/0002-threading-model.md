@@ -33,7 +33,9 @@ Anything that can block runs off the main thread:
 - `AudioChunk`: its buffer is only read after creation and belongs to the receiver from the `yield` on, the same contract Apple uses for `AnalyzerInput`.
 - `SingleBufferSource` in `MicrophoneCapture`: its block runs synchronously inside `AVAudioConverter.convert(to:)`, on the calling thread.
 
-`DictationSession` runs each dictation as a task. Every dictation bumps a generation counter, and a task checks it after every suspension point before it changes state, opens or closes the microphone, or injects. A straggler from a cancelled or timed-out dictation therefore cannot overwrite the state of the next one. A new dictation also awaits the previous, cancelled task, so a late `closeMicrophone` cannot stop the new recording.
+`DictationSession` runs each dictation as a task. Every dictation bumps a generation counter, and a task checks it after every suspension point before it changes state, opens or closes the microphone, or injects. A straggler from a cancelled or timed-out dictation therefore cannot overwrite the state of the next one.
+
+The microphone is only partly covered. After `cancelDictation()`, the next dictation awaits the cancelled task before it opens the microphone. A timeout cancels its task without keeping it, so the next dictation does not wait for it. And `closeMicrophone` sends `audio.stop()` from a detached task that nothing awaits. In both cases a late stop from the old dictation can still reach a new recording. Closing this gap needs a capture handle per dictation, whose stop ends only its own capture.
 
 ## Alternatives
 
