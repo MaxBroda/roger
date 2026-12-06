@@ -23,3 +23,4 @@ Changes are planned with OpenSpec (`openspec/`, skills in `.claude/skills/`). Th
 
 - Commits: subject line only, English, lowercase, imperative (`add …`, `make …`).
 - Issues: English. Pull requests: German.
+- Design decisions: ADRs in `docs/adr/`. Code does not reference them.
