@@ -3,6 +3,7 @@
 Richtung: **Feldfunkgerät**. Tragbares Funkgerät aus dem Kalten Krieg — PRC-77,
 AN/PRC-152, Clansman. Robust, zweckgebaut, ohne Zierde. Die Oberfläche soll wie
 Ausrüstung wirken, nicht wie ein Thema, das über eine Oberfläche gelegt wurde.
+Oliv, mattes Schwarz, Schablonenschrift. Rot sendet, Bernstein zeigt an.
 
 Die verbindliche Fassung ist `Sources/Roger/Design/Design.swift`. Diese Datei
 ist die lesbare Ansicht derselben Werte. **Kein Wert steht in einer Ansicht** —
@@ -13,6 +14,10 @@ und Deckkraft kommen ausnahmslos aus den Tokens. Die Maße *eines bestimmten
 Fensters* — 780 × 540 als Mindestmaß des Hauptfensters, 82 pt Einzug für die drei Systemknöpfe — stehen bei
 diesem Fenster. Sie beschreiben kein wiederverwendbares Verhältnis, und als Token
 hießen sie `settingsWidth` und wären nur ein Umweg.
+
+Das Hauptfenster zeichnet seinen Titel selbst: Titelleiste transparent,
+Systemtitel aus. Ein grauer Systemtitel auf der olivfarbenen Frontplatte sieht aus wie ein
+Aufkleber.
 
 **Das Einrichtungsfenster ist ganz ausgenommen.** Es benutzt Systemschriften,
 `.secondary`, `Divider` und Standard-Knöpfe — absichtlich. Es ist das erste
@@ -43,7 +48,11 @@ ein eigenes Gehäuse um eine Berechtigungsanfrage. Rogers Optik beginnt danach.
 | `controlBorder` | `#4A5A40` | Sekundärer Knopf, Kante |
 
 Ein einziger festgelegter Satz, kein Hell/Dunkel-Umschalter. Das Hauptfenster
-erzwingt deshalb `NSAppearance(named: .darkAqua)`.
+erzwingt deshalb `NSAppearance(named: .darkAqua)`; sonst blitzen helle
+Systembausteine — Rollbalken, Fokusringe, Menüs — im Gehäuse auf.
+
+Die Hex-Werte sind sRGB, und `Color(hex:)` legt den Farbraum ausdrücklich auf
+sRGB fest: SwiftUI nimmt nicht überall sRGB als Vorgabe.
 
 ## Schrift — `Design.Typography`
 
@@ -57,6 +66,10 @@ erzwingt deshalb `NSAppearance(named: .darkAqua)`.
 | `timestamp` | IBM Plex Mono | 10 | 0.06 em | wie geschrieben |
 | `readout` | Share Tech Mono | 22 | 0.10 em | Großbuchstaben |
 | `field` | IBM Plex Mono | 12 | 0 | wie geschrieben |
+
+Familie, Laufweite und Schreibung gehören zusammen und stehen deshalb in einem
+`Design.TextStyle`: Eine Schablonenbeschriftung ohne ihre Laufweite ist keine
+mehr.
 
 Nur Festbreitenschriften. Share Tech Mono und IBM Plex Mono liegen nicht auf
 jedem Mac; `Design.Families` sucht sie der Reihe nach und fällt am Ende auf die
@@ -75,6 +88,12 @@ kippen. Sind die Schriften installiert, greift Roger sie ohne Zutun.
 | `xxl` | 24 | Innenabstand eines Abschnitts |
 | `buttonVertical` | 10 | Knopfhöhe, senkrecht |
 | `buttonVerticalCompact` | 6 | Knopfhöhe in der engen Variante |
+
+Die Knopfhöhe ist ein eigener Wert und keine Stufe der Skala: Ein Knopf muss
+greifbar sein, nicht so hoch wie die Lücke daneben.
+
+Die vier Zähler im Steuerkopf stehen `xxl` auseinander, weiter als die übrige
+Zeile. Eng beieinander lesen sie sich als eine Zahl mit drei Anhängseln.
 
 ## Ecken — `Design.Radius`
 
@@ -106,6 +125,9 @@ Rahmen bricht an der gerundeten Systemecke ab und sieht dort aus wie ein Fehler.
 | `cursorLine` | 1 | Markierung der Option unter dem Cursor, `accentAmber` |
 | `cursorInset` / `cursorTint` | 3 / 0.18 | Cursor in einem Umschalter (Begriff/Korrektur): Markierung innen, mit `areaLine` und bernsteinfarbener Tönung, damit sie sich vom aktiven Segment abhebt |
 
+`areaLine` ist dicker als `hairline`, sonst hebt sich der fokussierte Bereich
+nicht von seinem eigenen Rahmen ab.
+
 Beides erscheint nur, solange mit der Tastatur navigiert wird; ein Mausklick
 blendet es aus. Textfelder behalten ihren eigenen bernsteinfarbenen Rand. Der
 blaue Fokusring des Systems erscheint nie.
@@ -126,13 +148,17 @@ eine Kante zu ihm.
 
 | Token | Wert | Verwendung |
 |---|---|---|
-| `meter` | `easeInOut` 0.09 s | Pegel folgt dem Ton |
+| `meter` | `linear` 0.11 s | Pegel folgt dem Ton |
 | `indicate` | `easeInOut` 0.15 s | Knöpfe, Lämpchen, Fokus |
 | `blinkPeriod` | 1.5 s | Sendeanzeige |
 
 Keine Federn, kein Nachwippen, keine Auftrittsanimationen. Ausrüstung animiert
 nicht, sie zeigt an. Die einzige Ausnahme ist die Blase über fremden Fenstern —
 siehe `Design.Bubble` weiter unten.
+
+`meter` ist linear und etwa drei Analyseschritte von 33 ms lang: Die Balken
+gleiten durch die Schritte, statt bei jedem einzelnen zu springen und
+abzubremsen.
 
 ## Hervorhebung — `Design.Emphasis`
 
@@ -181,24 +207,32 @@ sitzt über fremden Fenstern, nicht über Rogers Frontplatte.
 
 | Token | Wert | Verwendung |
 |---|---|---|
-| `fill` | `#0D0D0D` deckend | Kapselfüllung — nicht durchscheinend |
-| `rim` | Weiß 13 % | Haarlinie als Kante |
+| `fill` | `#0D0D0D` deckend | Kapselfüllung — nicht durchscheinend: Durchsichtiges über fremdem Inhalt liest sich als Störung |
+| `rim` | Weiß 13 % | Haarlinie als Kante — ohne sie verschwindet die Blase auf dunklem Grund |
 | `bar` | Weiß | Ausschlagstriche |
 | `scale` | 0.92 | Gesamtmaßstab — ein Regler für alle Maße darunter |
 | `barWidth` / `barSpacing` | 2.5 / 2 × `scale` | Striche mit runden Enden |
 | `barMinHeight` / `barMaxHeight` | 3 / 20 × `scale` | Aus der Mitte nach beiden Seiten |
 | `horizontalPadding` / `verticalPadding` | 16 / 11 × `scale` | Innenabstand der Kapsel |
-| `sweepOpacity` | 0.75 | Die laufende Welle beim Transkribieren — blasser als ein echter Ausschlag |
+| `cancelSize` / `cancelGlyph` / `cancelSpacing` | 26 / 10 / 10 × `scale` | Der ×-Knopf einer Umschalt-Aufnahme: Kreis, Zeichen, Abstand zu den Strichen |
+| `cancelFill` / `cancelFillHover` | Weiß 13 % / 28 % | Füllung des ×; beim Überfahren heller, sichtbar auf der dunklen Blase, ohne mit den Strichen zu konkurrieren |
+| `cancelHover` | `easeOut` 0.12 s | Übergang beim Überfahren |
+| `sweepOpacity` | 0.75 | Die laufende Welle beim Transkribieren — blasser als ein echter Ausschlag, denn sie zeigt Arbeit an, nicht Lautstärke |
 | `bars` | `easeOut` 0.07 s | Striche folgen dem Ton — hier keine Feder, sonst schmiert der Ausschlag |
 | `openWidth` / `openHeight` | Feder 0.30/0.50 · 0.42/0.62 | Breite läuft voraus und schwingt über |
 | `closeWidth` / `closeHeight` | Feder 0.26/0.85 · 0.18/0.90 | Höhe fällt zuerst, die Blase legt sich flach |
 | `collapsedWidthScale` / `collapsedHeightScale` | 0.22 / 0.28 | Nicht null — sonst wirkt es wie ein Absturz |
 | `fadeIn` / `fadeOut` | `easeOut` 0.12 / 0.20 s | Deckkraft — da sein, bevor sie fertig aufgeploppt ist |
-| `collapseDuration` | 420 ms | So lange bleibt das Panel im Fenstersystem |
+| `collapseDuration` | 420 ms | So lange bleibt das Panel im Fenstersystem — länger als die Schließbewegung, sonst verschwindet die Blase abrupt, statt sich zusammenzufalten |
 
 Zwei Federn statt einer für beide Achsen: Genau daraus entsteht das Quetschen,
 das die Bewegung wie einen Tropfen aussehen lässt. Eine Feder für beide Achsen
 wäre nur ein Größerwerden.
+
+Die Blase zeigt genau eine Sache: dass Roger zuhört, und wie laut. Deckend
+schwarz mit Haarlinie liegt sie wie ein Gegenstand auf dem Bildschirm, nicht
+wie ein Fenster hinein. Ihre Bewegung trägt sie selbst, je Richtung und Achse.
+Ein `withAnimation` von außen würde alle vier Federn überschreiben.
 
 ## Frequenzanalyse — `Design.Spectrum`
 
