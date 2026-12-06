@@ -33,14 +33,15 @@ public func backUp(renaming: Bool, at: Date) throws -> URL
 
 ```swift
 public enum StoredFileProblem: Equatable, Sendable {
-    case backedUp(URL)
+    case startedFresh(backup: URL)
+    case savedOver(backup: URL)
     case unreadable
 }
 public private(set) var fileProblem: StoredFileProblem?
 public func dismissFileProblem()
 ```
 
-Lives in RogerCore so the tests can check it; the view only renders it. `HistoryStore` only ever sets `.backedUp`. `DictionaryStore` sets `.unreadable` from `reloadFromDisk`, clears it on the next readable load, and turns it into `.backedUp` when a write needs the copy first.
+Lives in RogerCore so the tests can check it; the view only renders it. The two backup cases tell the notice what Roger did after the backup: started from empty or the sample, or wrote the dictionary it had in memory. `HistoryStore` only ever sets `.startedFresh`. `DictionaryStore` sets `.startedFresh` at launch, `.unreadable` from `reloadFromDisk` (cleared on the next readable load), and `.savedOver` when a write needs the copy first.
 
 The store takes the clock it already has (`HistoryStore.now`) or a new injected `now` (`DictionaryStore`) for the backup name, so tests do not depend on the current time.
 

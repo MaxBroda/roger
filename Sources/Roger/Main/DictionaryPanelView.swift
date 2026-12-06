@@ -15,6 +15,15 @@ struct DictionaryPanelView: View {
             VStack(spacing: 0) {
                 editor
                 FieldDivider()
+                if let problem = store.fileProblem {
+                    FileProblemNotice(
+                        problem: problem,
+                        fileURL: store.fileURL,
+                        freshStart: "mit dem Beispiel-Wörterbuch",
+                        onDismiss: { store.dismissFileProblem() }
+                    )
+                    FieldDivider()
+                }
                 list
                 FieldDivider()
                 footer

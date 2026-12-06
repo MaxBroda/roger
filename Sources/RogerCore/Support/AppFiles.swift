@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// `~/Library/Application Support/Roger/` rather than `UserDefaults`: the
 /// dictionary should be editable in a text editor, and defaults get cached —
@@ -38,9 +39,38 @@ public struct JSONFile<Payload: Codable & Sendable>: Sendable {
         return decoder
     }
 
-    public func read() throws -> Payload? {
-        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
-        return try Self.decoder.decode(Payload.self, from: Data(contentsOf: url))
+    public func load() -> JSONFileContents<Payload> {
+        guard FileManager.default.fileExists(atPath: url.path) else { return .missing }
+        do {
+            return .readable(try Self.decoder.decode(Payload.self, from: Data(contentsOf: url)))
+        } catch {
+            return .unreadable(error)
+        }
+    }
+
+    public func backUp(renaming: Bool, at date: Date) throws -> URL {
+        let backup = freeBackupURL(at: date)
+        if renaming {
+            try FileManager.default.moveItem(at: url, to: backup)
+        } else {
+            try FileManager.default.copyItem(at: url, to: backup)
+        }
+        return backup
+    }
+
+    private func freeBackupURL(at date: Date) -> URL {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd-HHmmss"
+        let stem = "\(url.deletingPathExtension().lastPathComponent).unreadable-\(formatter.string(from: date))"
+        let folder = url.deletingLastPathComponent()
+        var candidate = folder.appending(path: "\(stem).json")
+        var counter = 2
+        while FileManager.default.fileExists(atPath: candidate.path) {
+            candidate = folder.appending(path: "\(stem)-\(counter).json")
+            counter += 1
+        }
+        return candidate
     }
 
     public func write(_ payload: Payload) throws {
@@ -51,4 +81,27 @@ public struct JSONFile<Payload: Codable & Sendable>: Sendable {
     public var modificationDate: Date? {
         try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date
     }
+}
+
+public enum JSONFileContents<Payload> {
+    case missing
+    case readable(Payload)
+    case unreadable(any Error)
+}
+
+public enum StoredFileProblem: Equatable, Sendable {
+    case startedFresh(backup: URL)
+    case savedOver(backup: URL)
+    case unreadable
+
+    public var backup: URL? {
+        switch self {
+        case .startedFresh(let backup), .savedOver(let backup): backup
+        case .unreadable: nil
+        }
+    }
+}
+
+enum FileLog {
+    static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "com.mbr.roger", category: "files")
 }

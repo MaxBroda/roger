@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Observation
 
 /// The dictation log — local only, a file next to the dictionary.
@@ -23,6 +24,8 @@ public final class HistoryStore {
     /// The running week. Private: outside this type it is only ever the saving.
     private var week: WeekTally
 
+    public private(set) var fileProblem: StoredFileProblem?
+
     public init(
         fileURL: URL = AppFiles.history,
         now: @escaping @Sendable () -> Date = Date.init,
@@ -31,7 +34,16 @@ public final class HistoryStore {
         self.file = JSONFile(url: fileURL)
         self.limit = limit
         self.now = now
-        let archive = ((try? file.read()) ?? nil) ?? .empty
+        let archive: HistoryArchive
+        switch file.load() {
+        case .missing:
+            archive = .empty
+        case .readable(let stored):
+            archive = stored
+        case .unreadable(let error):
+            archive = .empty
+            fileProblem = Self.backUpUnreadable(file, at: now(), error: error)
+        }
         self.records = archive.records
         self.lifetimeWords = archive.lifetimeWords
         // No tally yet means an archive from before this stat: build one from
@@ -125,7 +137,23 @@ public final class HistoryStore {
         persist()
     }
 
+    public func dismissFileProblem() {
+        fileProblem = nil
+    }
+
+    private static func backUpUnreadable(_ file: JSONFile<HistoryArchive>, at date: Date, error: any Error) -> StoredFileProblem {
+        do {
+            let backup = try file.backUp(renaming: true, at: date)
+            FileLog.logger.error("Unreadable \(file.url.path, privacy: .public) moved to \(backup.path, privacy: .public): \(error, privacy: .public)")
+            return .startedFresh(backup: backup)
+        } catch let backupError {
+            FileLog.logger.error("Unreadable \(file.url.path, privacy: .public) could not be backed up: \(backupError, privacy: .public)")
+            return .unreadable
+        }
+    }
+
     private func persist() {
+        guard fileProblem != .unreadable else { return }
         try? file.write(HistoryArchive(lifetimeWords: lifetimeWords, week: week, records: records))
     }
 }
