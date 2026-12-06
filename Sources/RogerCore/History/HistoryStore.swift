@@ -153,7 +153,10 @@ public final class HistoryStore {
     }
 
     private func persist() {
-        guard fileProblem != .unreadable else { return }
+        if case .unreadable(let error) = file.load() {
+            fileProblem = Self.backUpUnreadable(file, at: now(), error: error)
+            guard fileProblem != .unreadable else { return }
+        }
         try? file.write(HistoryArchive(lifetimeWords: lifetimeWords, week: week, records: records))
     }
 }

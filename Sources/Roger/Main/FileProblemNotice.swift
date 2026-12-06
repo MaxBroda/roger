@@ -6,6 +6,7 @@ struct FileProblemNotice: View {
     let problem: StoredFileProblem
     let fileURL: URL
     let freshStart: String
+    let currentRevealTarget: @MainActor @Sendable () -> URL
     let onDismiss: @MainActor @Sendable () -> Void
 
     var body: some View {
@@ -46,6 +47,6 @@ struct FileProblemNotice: View {
     }
 
     private func reveal() {
-        NSWorkspace.shared.activateFileViewerSelecting([problem.backup ?? fileURL])
+        NSWorkspace.shared.activateFileViewerSelecting([currentRevealTarget()])
     }
 }

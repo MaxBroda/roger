@@ -270,6 +270,31 @@ struct HistoryStoreTests {
     }
 
     @Test
+    func ausblendenOhneSicherungÜberschreibtDieDateiNicht() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "history-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appending(path: "history.json")
+        let broken = Data("{ \"records\" : [".utf8)
+        try broken.write(to: url)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
+        let store = HistoryStore(fileURL: url, clockAt: now)
+        #expect(store.fileProblem == .unreadable)
+
+        store.dismissFileProblem()
+        store.append(outcome(tenWords, duration: 5))
+        #expect(try Data(contentsOf: url) == broken)
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+        store.append(outcome(tenWords, duration: 5))
+        let backup = try #require(try backups(next: url).first)
+
+        #expect(try Data(contentsOf: backup) == broken)
+        #expect(store.fileProblem?.backup?.lastPathComponent == backup.lastPathComponent)
+        #expect(HistoryStore(fileURL: url, clockAt: now).records.count == 2)
+    }
+
+    @Test
     func ausblendenEntferntDenHinweis() throws {
         let url = temporaryFile()
         try Data("kaputt".utf8).write(to: url)

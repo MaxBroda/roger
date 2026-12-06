@@ -20,6 +20,7 @@ struct DictionaryPanelView: View {
                         problem: problem,
                         fileURL: store.fileURL,
                         freshStart: "mit dem Beispiel-Wörterbuch",
+                        currentRevealTarget: { [store] in store.fileProblem?.backup ?? store.fileURL },
                         onDismiss: { store.dismissFileProblem() }
                     )
                     FieldDivider()

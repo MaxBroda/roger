@@ -116,25 +116,29 @@ public final class DictionaryStore {
     }
 
     private func persist() {
-        guard backUpIfUnreadable() else { return }
-        try? file.write(dictionary.entries)
+        var backup: URL?
+        if case .unreadable = file.load() {
+            do {
+                backup = try file.backUp(renaming: false, at: now())
+            } catch {
+                FileLog.logger.error("Unreadable \(self.fileURL.path, privacy: .public) could not be backed up, not writing: \(error, privacy: .public)")
+                fileProblem = .unreadable
+                return
+            }
+        }
+        do {
+            try file.write(dictionary.entries)
+            if let backup {
+                FileLog.logger.error("Unreadable \(self.fileURL.path, privacy: .public) copied to \(backup.path, privacy: .public) before writing")
+                fileProblem = .savedOver(backup: backup)
+            }
+        } catch {
+            FileLog.logger.error("Writing \(self.fileURL.path, privacy: .public) failed: \(error, privacy: .public)")
+            if backup != nil { fileProblem = .unreadable }
+        }
         // The watcher reports our own write too — without this mark every change
         // would drag a pointless reload behind it.
         lastWrittenAt = file.modificationDate
-    }
-
-    private func backUpIfUnreadable() -> Bool {
-        guard case .unreadable = file.load() else { return true }
-        do {
-            let backup = try file.backUp(renaming: false, at: now())
-            FileLog.logger.error("Unreadable \(self.fileURL.path, privacy: .public) copied to \(backup.path, privacy: .public) before writing")
-            fileProblem = .savedOver(backup: backup)
-            return true
-        } catch {
-            FileLog.logger.error("Unreadable \(self.fileURL.path, privacy: .public) could not be backed up, not writing: \(error, privacy: .public)")
-            fileProblem = .unreadable
-            return false
-        }
     }
 
     private func startWatching() {

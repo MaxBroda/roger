@@ -19,6 +19,7 @@ struct TranscriptLogView: View {
                         problem: problem,
                         fileURL: history.fileURL,
                         freshStart: "mit einem leeren Verlauf",
+                        currentRevealTarget: { [history] in history.fileProblem?.backup ?? history.fileURL },
                         onDismiss: { history.dismissFileProblem() }
                     )
                     FieldDivider()
