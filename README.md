@@ -83,6 +83,22 @@ search field. ⌘, opens the window on the settings tab:
 | **Operation** | Menu bar only mode, see below |
 | **Files** | Paths to dictionary and history, and clearing the history |
 
+### Keyboard
+
+The main window works without a mouse, whether or not "Keyboard navigation"
+is turned on in System Settings:
+
+| Keys | What they do |
+|---|---|
+| **⌘1 / ⌘2 / ⌘3** | Switch to Verlauf, Wörterbuch, Einstellungen (also in the Fenster menu) |
+| **Tab / Shift-Tab** | Move to the next or previous area of the tab: search field, control head, list, dictionary form, one area per settings panel |
+| **Arrow keys** | Move between the options of an area, e.g. the microphones. Nothing changes yet. In a list they scroll |
+| **Enter / Space** | Trigger the option under the cursor, the same as a click |
+
+The highlight shows only while you use the keyboard; a click hides it. Text
+fields keep their arrow keys, Space and Enter. While a hotkey recorder waits
+for a key, it gets every key press except ⌘1 to ⌘3.
+
 ### Dictionary
 
 Two kinds of entries: a **term** Roger should know (`Anthropic`), or a
@@ -125,6 +141,7 @@ Sources/
     Adapters/                   MicrophoneCapture, SpeechAnalyzerTranscriber, HoldKeyMonitor,
                                 ToggleKeyMonitor,
                                 PasteboardInjector, DictionaryCorrector
+    Navigation/                 focus order and option cursor for keyboard navigation
     Dictionary/                 phrase model, rewrite rules, risk checks, JSON store
     History/                    dictation records and their store
     Support/                    file locations, directory watching
@@ -133,7 +150,8 @@ Sources/
     SpectrumAnalyzer.swift      FFT for the level meter
   Roger/                        the macOS app
     Design/                     design tokens and reusable components
-    Main/                       main window: tabs, control head, transcript log, dictionary panel
+    Main/                       main window: tabs, keyboard navigation, control head,
+                                transcript log, dictionary panel
     HUD/                        floating recording panel
     Settings/                   settings tab content, hotkey recorder
     Onboarding/                 first-run permission flow

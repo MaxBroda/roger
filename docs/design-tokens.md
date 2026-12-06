@@ -98,6 +98,17 @@ Rahmen, kein Relief, keine Verläufe.
 Eine eigene Fensterkante gibt es nicht: Sie gehört macOS. Ein selbstgezeichneter
 Rahmen bricht an der gerundeten Systemecke ab und sieht dort aus wie ein Fehler.
 
+## Tastaturfokus — `Design.Focus`
+
+| Token | Wert | Verwendung |
+|---|---|---|
+| `areaLine` | 1.5 | Rahmen um den fokussierten Bereich, `accentAmber`, Radius des Bereichs |
+| `cursorLine` | 1 | Markierung der Option unter dem Cursor, `accentAmber` |
+
+Beides erscheint nur, solange mit der Tastatur navigiert wird; ein Mausklick
+blendet es aus. Textfelder behalten ihren eigenen bernsteinfarbenen Rand. Der
+blaue Fokusring des Systems erscheint nie.
+
 ## Schatten — `Design.Elevation`
 
 | Token | Wert | Verwendung |
